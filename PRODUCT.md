@@ -29,7 +29,7 @@ One system for the clinic's clinical records, point of sale, inventory and deman
 
 ## Capabilities and Constraints
 
-- Admin: dashboard, sales analytics, forecasting, inventory, patients (with printable prescriptions), services and branch prices, events, approval requests, reports, user management, and system settings with an activity log.
+- Admin: dashboard, sales analytics, forecasting, inventory, patients (with printable prescriptions), services and branch prices, events, approval requests, reports, user management, system settings with an activity log, and AI insights on the Forecasting page (Google Gemini, free tier, aggregates only, every number checked).
 - Staff: dashboard, sales, inventory, patients, feed. The Sales page is hidden from positions that cannot sell; buttons a position cannot use are not shown. The dashboard says which position is signed in, and User Management shows what a position can do under the Position field.
 - Only the admin corrects a stock count. Staff add a product with 0 stock and record deliveries with Receive.
 - Customer: home, pets, reminders, clinic calendar, pet registration.

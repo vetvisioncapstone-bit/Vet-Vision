@@ -157,6 +157,15 @@ RECAPTCHA_SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY", "").strip()
 if not DEBUG and not RECAPTCHA_SECRET_KEY:
     raise RuntimeError("Set RECAPTCHA_SECRET_KEY in backend/.env (see .env.example).")
 
+# AI insights on the analytics pages (analytics/insights.py): Google Gemini, free tier. Without a key the pages show
+# the system's own summary instead. Models can be changed without touching the code; the fallbacks are tried in order
+# when the first is busy or out of free quota (each has its own quota).
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash").strip()
+GEMINI_FALLBACK_MODEL = os.getenv(
+    "GEMINI_FALLBACK_MODEL", "gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-lite-latest"
+).strip()
+
 CORS_ALLOWED_ORIGINS = [
     o.strip()
     for o in os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")

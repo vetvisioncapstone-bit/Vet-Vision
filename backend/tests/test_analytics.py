@@ -343,3 +343,12 @@ def test_items_to_reorder_counts_products_not_branch_shelves(admin, history, sto
         inv.save(update_fields=["quantity_on_hand"])
     k = get(admin, "overview/").data["kpis"]
     assert (k["lowStockItems"], k["outOfStockItems"], k["trackedItems"]) == (1, 1, 1)
+
+
+def test_a_month_ending_on_closed_days_is_complete(monkeypatch):
+    from analytics import views as av
+
+    monkeypatch.setattr(av, "rows", lambda *a: [{"d": date(2026, 11, 28)}])  # Nov 29 Sunday, Nov 30 Bonifacio Day
+    assert av.data_window().complete
+    monkeypatch.setattr(av, "rows", lambda *a: [{"d": date(2026, 11, 27)}])  # Saturday the 28th is still open
+    assert not av.data_window().complete

@@ -71,7 +71,7 @@ once" test — the database trigger does the deduction, the API must never do it
 | `GET/POST events/posts/`, `DELETE events/posts/<id>/`, `GET/PUT events/availability/` | read: staff+admin, write: admin |
 | `GET/POST requests/`, `POST requests/<id>/{approve,deny,dismiss}/` | staff raise, admin resolve |
 | `GET/POST seen-followups/`, `GET branches/` | staff / admin |
-| `GET analytics/{overview,live,sales,inventory,forecast,report}/` (`?branch=`, `?year=`, `?month=`) | admin |
+| `GET analytics/{overview,live,sales,inventory,forecast,report}/` (`?branch=`, `?year=`, `?month=`), `GET analytics/insights/?page=forecast`, `POST analytics/insights/rate/` | admin |
 | `GET/POST me/pets/`, `GET me/reminders/`, `GET events/posts/` | pet owner (own pets, registration, follow-up and vaccine reminders, announcements) |
 | `GET clinic/calendar/?from=&to=` | any signed-in user (open / half day / closed per date) |
 
@@ -151,6 +151,22 @@ Staff cannot hard-delete: they raise an approval request and the admin's approva
   `DJANGO_ENABLE_ADMIN=True`. Check with `python manage.py check --deploy`.
 - `tests/test_security.py` walks every API route and asserts anonymous callers get 401, customers 403 on clinic routes and
   staff 403 on admin routes.
+
+## AI insights (admin only, Objective 4)
+
+The Forecasting page has a "What this means" card: 3-4 insights that Google Gemini (free tier) writes from the figures
+the page already shows (`analytics/insights.py`). There is no chat. Before a card is shown, every number in it is
+checked against those figures; an insight with a number that is not there is dropped. When Gemini is not set up,
+busy, or no insight passes the check, the card shows a summary the system writes from the same figures. A card is
+generated once per set of figures and cached for a day (a summary shown because Gemini failed, for 5 minutes).
+
+- **Setup:** a key from <https://aistudio.google.com> in a project **without billing**, as `GEMINI_API_KEY` in
+  `backend/.env` (and on the hosting service). `GEMINI_MODEL` and `GEMINI_FALLBACK_MODEL` switch models.
+- **What Gemini sees:** forecast totals, their accuracy, the five largest suggested orders and the three busiest
+  services, for one branch or both. Only aggregates and product/service names.
+- **Evaluation:** each generated card is logged (`insight.generate`: AI or summary, how many insights passed the
+  number check, seconds taken) and each admin rating (`insight.rate`: useful or not useful), in System settings ->
+  Activity log.
 
 ## Backup and recovery
 

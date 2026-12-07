@@ -50,7 +50,9 @@ const ACTIONS = {
   'request.approve': { label: 'Approved a staff request', detail: (d) => d.replace(/_/g, ' ') },
   'request.deny': { label: 'Denied a staff request', detail: (d) => d.replace(/_/g, ' ') },
   'request.dismiss': { label: 'Closed a staff request', detail: (d) => d.replace(/_/g, ' ') },
-  ai_query: { label: 'Asked the AI assistant' }
+  ai_query: { label: 'Asked the AI assistant' },
+  'insight.generate': { label: 'AI insights written' },
+  'insight.rate': { label: 'Rated the AI insights' }
 }
 const KINDS = [['', 'All'], ['signins', 'Sign-ins'], ['failed', 'Failed sign-ins'], ['changes', 'Changes']]
 const PAGE_SIZE = 10

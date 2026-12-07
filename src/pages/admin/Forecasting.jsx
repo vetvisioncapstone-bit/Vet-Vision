@@ -4,6 +4,7 @@ import { fmtMoney, fmtMonth, fmtNum, useAnalytics } from '../../hooks/useAnalyti
 import '../../styles/admin/forecasting.css'
 import Chevron from '../../components/shared/Chevron'
 import SearchPicker from '../../components/shared/SearchPicker'
+import InsightsCard from '../../components/shared/InsightsCard'
 
 const BRANCHES = ['Ibaan', 'San Jose']
 const MOVEMENT = { fast: 'Fast-moving', moderate: 'Moderate', slow: 'Slow-moving' }
@@ -183,6 +184,8 @@ export default function Forecasting() {
         {loading && <div className="skeleton" style={{ height: 110 }} />}
       </div>
       <MetricHelp />
+
+      {data && <InsightsCard key={branch} page="forecast" branch={branch} />}
 
       <h2 className="section-title">By item</h2>
       <div className="forecast-picker">

@@ -146,3 +146,9 @@
 .metric-help ul { padding-left: 18px; }
 .metric-help li + li { margin-top: 4px; }
 .table-card .metric-help { margin: 12px 0 0; }
+
+/* ==================== WHAT THIS MEANS (AI insights) ==================== */
+.insights-card { margin-top: 24px; }
+.insights-list { margin: 12px 0 0; padding-left: 20px; display: grid; gap: 10px; font-size: 14px; line-height: 1.5; }
+.insight-action { display: block; color: #2d7a4d; font-size: 13px; margin-top: 2px; }
+.insights-rate { margin-top: 12px; font-size: 13px; color: #646c68; }

@@ -22,6 +22,7 @@ from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.clinic_calendar import opening_weight
 from core.permissions import IsAdmin, branch_by_town
 
 from . import forecast as fc
@@ -66,7 +67,8 @@ Window = namedtuple("Window", "latest cur complete base_end")
 
 def data_window():
     """Where the data stands. `cur` is the first day of the latest recorded month; `complete` says whether that
-    month has been fully recorded (latest date is its last day); `base_end` is the last COMPLETE month.
+    month has been fully recorded (the clinic is closed every day after the latest date, so a month that ends on a
+    Sunday or a holiday such as Bonifacio Day still counts); `base_end` is the last COMPLETE month.
     Returns None when nothing has been recorded."""
     latest = rows(
         "SELECT GREATEST((SELECT max(sale_date) FROM sale), (SELECT max(txn_date) FROM service_transaction)) AS d"
@@ -74,7 +76,8 @@ def data_window():
     if latest is None:
         return None
     cur = latest.replace(day=1)
-    complete = latest.day == calendar.monthrange(latest.year, latest.month)[1]
+    last_day = calendar.monthrange(latest.year, latest.month)[1]
+    complete = not any(opening_weight(latest.replace(day=d)) for d in range(latest.day + 1, last_day + 1))
     return Window(latest, cur, complete, cur if complete else add_months(cur, -1))
 
 
@@ -850,9 +853,9 @@ class Forecast(APIView):
         for r in kpi:
             r["all_txns"] = r["sale_txns"] + r["service_txns"]
         overall = {
-            "revenue": summary("total_gross", "Total revenue (PHP)"),
+            "revenue": summary("total_gross", "Gross revenue (PHP)"),
             "salesRevenue": summary("sales_gross", "Product sales (PHP)"),
-            "serviceRevenue": summary("service_gross", "Service revenue (PHP)"),
+            "serviceRevenue": summary("service_gross", "Service fees (PHP)"),
             "serviceDemand": summary("service_txns", "Service transactions"),
         }
 
