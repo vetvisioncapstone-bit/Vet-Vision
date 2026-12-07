@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { invalidate, useResource } from '../api/store'
 import { useSession } from './useSession'
@@ -79,4 +81,19 @@ export function useFollowUps(branch) {
   const qs = branch && branch !== 'All Branches' ? `?branch=${encodeURIComponent(branch)}` : ''
   const { data, loading, error } = useResource(`/follow-ups/${qs}`, { enabled: !!session })
   return { items: data || [], loading: loading && !data, error }
+}
+
+// Opens the patient named in ?followUp=<id> (the notification bell and the Follow-ups page link there), then takes
+// the id off the address, so the next click opens a patient again even when it is the same one.
+export function useOpenPatientFromLink(open) {
+  const [params, setParams] = useSearchParams()
+  const id = params.get('followUp')
+  const { patient } = usePatient(id)
+  useEffect(() => {
+    if (!id || patient?.id !== id) return // still loading
+    open(patient)
+    setParams((p) => { p.delete('followUp'); return p }, { replace: true })
+    // `open` is a new function every render; only a new link should run this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, patient])
 }

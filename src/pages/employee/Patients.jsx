@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { markFollowUpDone, usePatient, usePatients } from '../../hooks/usePatients'
+import React, { useEffect, useMemo, useState } from 'react'
+import { markFollowUpDone, useOpenPatientFromLink, usePatient, usePatients } from '../../hooks/usePatients'
 import { useServiceCatalog } from '../../hooks/useInventory'
 import FollowUpFields, { FollowUpDue, NO_FOLLOW_UP, followUpPayload } from '../../components/shared/FollowUpFields'
 import PurchaseEntry, { historyOf } from '../../components/shared/PurchaseEntry'
@@ -47,8 +46,6 @@ export default function Patients() {
   const { data: serviceCatalog } = useServiceCatalog()
   const [saving, setSaving] = useState(false)
   const [page, setPage] = useState(1)
-  const deepLinkHandledRef = useRef(false)
-  const [searchParams] = useSearchParams()
 
   const [searchInput, setSearchInput] = useState('')
   const searchTerm = useDebounced(searchInput.trim()) // what goes to the server
@@ -213,24 +210,8 @@ export default function Patients() {
     }
   }
 
-  const { patient: deepLinkPatient } = usePatient(searchParams.get('followUp'))
-
-  // Landing here from a notification bell click on another page links to
-  // /employee/patients?followUp=<id> - jump straight to that patient.
-  useEffect(() => {
-    const followUpParamId = searchParams.get('followUp')
-    if (!followUpParamId) {
-      deepLinkHandledRef.current = false
-      return
-    }
-    if (deepLinkHandledRef.current) return
-    if (deepLinkPatient) {
-      deepLinkHandledRef.current = true
-      openDetailModal(deepLinkPatient)
-    }
-    // The patient loads asynchronously; re-check when it arrives.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, deepLinkPatient])
+  // The notification bell and the Follow-ups page link here with ?followUp=<id>: open that patient.
+  useOpenPatientFromLink(openDetailModal)
 
   return (
     <main id="main-content" tabIndex={-1} className="content">

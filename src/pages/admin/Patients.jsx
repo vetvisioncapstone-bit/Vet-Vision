@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { markFollowUpDone, usePatient, usePatients } from '../../hooks/usePatients'
+import React, { useEffect, useMemo, useState } from 'react'
+import { markFollowUpDone, useOpenPatientFromLink, usePatient, usePatients } from '../../hooks/usePatients'
 import FollowUpFields, { FollowUpDue, NO_FOLLOW_UP, followUpPayload } from '../../components/shared/FollowUpFields'
 import PurchaseEntry, { historyOf } from '../../components/shared/PurchaseEntry'
 import PatientPrintSheet from './PatientPrintSheet'
@@ -55,7 +54,6 @@ export default function Patients() {
   const showToast = useToast()
   const [saving, setSaving] = useState(false)
   const [page, setPage] = useState(1)
-  const [searchParams] = useSearchParams()
 
   // ==================== STATE: search / filter ====================
   const [searchInput, setSearchInput] = useState('')
@@ -98,7 +96,6 @@ export default function Patients() {
   // ==================== STATE: consultation history modal ====================
   const [historyOpen, setHistoryOpen] = useState(false)
 
-  const deepLinkHandledRef = useRef(false)
 
   // ==================== DERIVED ====================
 
@@ -377,21 +374,8 @@ export default function Patients() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const followUpParamId = searchParams.get('followUp')
-  const { patient: deepLinkPatient } = usePatient(followUpParamId)
-
-  // Landing here from a notification bell click on another page
-  // (Topbar.jsx) links to /admin/patients?followUp=<id> - jump straight to
-  // that patient instead of leaving the admin to find them in the table.
-  useEffect(() => {
-    if (!followUpParamId || deepLinkHandledRef.current) return
-    if (deepLinkPatient) {
-      deepLinkHandledRef.current = true
-      openPatientDetailModal(deepLinkPatient)
-    }
-    // The patient loads asynchronously; handle once only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deepLinkPatient])
+  // The notification bell and the Follow-ups page link here with ?followUp=<id>: open that patient.
+  useOpenPatientFromLink(openPatientDetailModal)
 
   // ==================== RENDER ====================
 
