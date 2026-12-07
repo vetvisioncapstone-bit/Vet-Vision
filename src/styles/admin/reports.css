@@ -4,6 +4,22 @@
     flex-wrap: wrap;
 }
 
+/* Day picker for daily reports: matches the header selects. */
+.date-input {
+    background: #ffffff;
+    border: 1px solid #858f8a;
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 14px;
+    font-family: inherit;
+    color: #1a1a1a;
+}
+
+.date-input:focus {
+    outline: none;
+    border-color: #2d7a4d;
+}
+
 /* ==================== REPORT TYPE CARDS ==================== */
 
 .report-cards {

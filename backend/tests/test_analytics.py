@@ -272,9 +272,20 @@ def test_sales_analytics_year_and_kpis(admin, history):
 
 def test_report_data_for_a_month(admin, history):
     r = get(admin, "report/?year=2026&month=8").data
-    assert r["period"] == {"month": "2026-08", "label": "August 2026", "partial": False}
+    assert r["period"] == {"kind": "month", "key": "2026-08", "from": "2026-08-01", "to": "2026-08-31",
+                           "label": "August 2026", "partial": False}
     assert r["sales"]["branches"][0]["total"] == 81 * PRICE
     assert r["sales"]["topProducts"][0]["units"] == 81
+
+
+def test_report_data_for_a_day_and_a_year(admin, history):
+    day = get(admin, "report/?period=day&date=2026-08-31").data
+    assert day["period"]["label"] == "Monday, August 31, 2026"
+    assert day["sales"]["branches"][0]["total"] == 1 * PRICE and day["sales"]["branches"][0]["saleTxns"] == 1
+    year = get(admin, "report/?period=year&year=2026").data
+    assert year["period"]["label"] == "2026 (January 1 to August 31)" and year["period"]["partial"] is True
+    assert year["sales"]["topProducts"][0]["units"] == sum(QTY_BY_MONTH.values()) + 1
+    assert get(admin, "report/?period=day&date=bad").data["period"]["from"] == "2026-08-31"  # falls back to the latest day
 
 
 def test_empty_database_returns_empty_flag(admin):

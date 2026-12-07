@@ -945,8 +945,38 @@ class Forecast(APIView):
 # ------------------------------- reports -------------------------------
 
 
+def report_period(request, win):
+    """(start, end, period) for a report: one day (?period=day&date=YYYY-MM-DD), one month (?year=&month=, the default)
+    or one year (?period=year&year=). Anything missing or invalid falls back to the latest recorded day, month or
+    year."""
+    q, kind = request.query_params, request.query_params.get("period", "month")
+    try:
+        if kind == "day":
+            start = end = date.fromisoformat(q["date"])
+        elif kind == "year":
+            start = date(int(q["year"]), 1, 1)
+        else:
+            kind, start = "month", date(int(q["year"]), int(q["month"]), 1)
+    except (KeyError, ValueError):
+        start = {"day": win.latest, "year": win.latest.replace(month=1, day=1)}.get(kind, win.cur)
+        end = start
+    if kind == "year":
+        end = date(start.year, 12, 31)
+        label, key = str(start.year), str(start.year)
+        partial = start.year == win.latest.year and not (win.complete and win.cur.month == 12)
+        if partial:
+            label += f" (January 1 to {win.latest:%B} {win.latest.day})"
+    elif kind == "month":
+        end = add_months(start, 1) - timedelta(days=1)
+        label, key, partial = start.strftime("%B %Y"), month_key(start), start == win.cur and not win.complete
+    else:
+        label, key, partial = f"{start:%A}, {start:%B} {start.day}, {start.year}", start.isoformat(), False
+    return start, end, {"kind": kind, "key": key, "from": start.isoformat(), "to": end.isoformat(),
+                        "label": label, "partial": partial}
+
+
 class ReportData(APIView):
-    """One month of figures for the printable Sales / Inventory / Patient reports."""
+    """One day, month or year of figures for the printable Sales / Inventory / Patient reports."""
 
     permission_classes = [IsAdmin]
 
@@ -954,28 +984,32 @@ class ReportData(APIView):
         win = data_window()
         if not win:
             return empty()
-        try:
-            month = date(int(request.query_params["year"]), int(request.query_params["month"]), 1)
-        except (KeyError, ValueError):
-            month = win.cur
+        start, end, period = report_period(request, win)
         _, bsql, bparams = branch_filter(request)
         towns = branch_towns()
-        end = add_months(month, 1) - timedelta(days=1)
+        span = (start, end, *bparams)
 
-        kpi = kpi_rows(month, month, bsql, bparams)
-        branches = [{
-            "branch": towns.get(r["branch_id"], r["branch_name"]), "saleTxns": r["sale_txns"], "serviceTxns": r["service_txns"],
-            "sales": num(r["sales_gross"]), "services": num(r["service_gross"]), "total": num(r["total_gross"]),
-            "profit": num(r["total_profit"]),
-        } for r in kpi]
+        totals = {}
+        for view, day, txn, prefix in (("v_sale_lines", "sale_date", "sale_id", "sale"),
+                                       ("v_service_lines", "txn_date", "service_txn_id", "service")):
+            for r in rows(f"SELECT branch_id, count(DISTINCT {txn}) AS n, sum(line_total) AS gross, "
+                          f"sum(line_profit) AS profit FROM {view} WHERE {day} BETWEEN %s AND %s" + bsql +
+                          " GROUP BY branch_id", span):
+                t = totals.setdefault(r["branch_id"], {"saleTxns": 0, "serviceTxns": 0, "sales": 0.0, "services": 0.0,
+                                                       "profit": 0.0})
+                t[f"{prefix}Txns"] = r["n"]
+                t["sales" if prefix == "sale" else "services"] = float(r["gross"] or 0)
+                t["profit"] += float(r["profit"] or 0)
+        branches = [{"branch": towns.get(b, b), **{k: num(v) if isinstance(v, float) else v for k, v in t.items()},
+                     "total": num(t["sales"] + t["services"])} for b, t in sorted(totals.items())]
 
         top_products = rows(
             "SELECT product_name AS name, category, sum(quantity) AS units, sum(line_total) AS revenue FROM v_sale_lines "
-            "WHERE month = %s" + bsql + " GROUP BY product_name, category ORDER BY revenue DESC LIMIT 15", (month, *bparams))
+            "WHERE sale_date BETWEEN %s AND %s" + bsql + " GROUP BY product_name, category ORDER BY revenue DESC LIMIT 15", span)
         top_services = rows(
             "SELECT service_name AS name, category, count(DISTINCT service_txn_id) AS visits, sum(line_total) AS revenue "
-            "FROM v_service_lines WHERE month = %s" + bsql + " GROUP BY service_name, category ORDER BY visits DESC LIMIT 15",
-            (month, *bparams))
+            "FROM v_service_lines WHERE txn_date BETWEEN %s AND %s" + bsql +
+            " GROUP BY service_name, category ORDER BY visits DESC LIMIT 15", span)
         inv = rows(
             "SELECT p.product_name AS name, p.category, b.town AS branch, i.quantity_on_hand AS stock, i.reorder_point "
             "FROM inventory i JOIN product p ON p.product_id = i.product_id JOIN branch b ON b.branch_id = i.branch_id "
@@ -983,15 +1017,14 @@ class ReportData(APIView):
             " ORDER BY p.product_name LIMIT 200", bparams)
         patients = rows(
             "SELECT species, count(DISTINCT pet_id) AS pets, count(DISTINCT service_txn_id) AS visits FROM v_service_lines "
-            "WHERE month = %s" + bsql + " GROUP BY species ORDER BY visits DESC", (month, *bparams))
+            "WHERE txn_date BETWEEN %s AND %s" + bsql + " GROUP BY species ORDER BY visits DESC", span)
         new_pets = rows(
             "SELECT count(*) AS n FROM pet p JOIN customer c ON c.customer_id = p.customer_id "
-            "WHERE p.created_at::date BETWEEN %s AND %s" + bsql.replace("branch_id", "c.branch_id"), (month, end, *bparams))[0]["n"]
+            "WHERE p.created_at::date BETWEEN %s AND %s" + bsql.replace("branch_id", "c.branch_id"), span)[0]["n"]
 
         return Response({
             "asOf": as_of(win),
-            "period": {"month": month_key(month), "label": month.strftime("%B %Y"),
-                       "partial": month == win.cur and not win.complete},
+            "period": period,
             "sales": {"branches": branches,
                       "topProducts": [{**r, "units": num(r["units"]), "revenue": num(r["revenue"])} for r in top_products]},
             "services": [{**r, "revenue": num(r["revenue"])} for r in top_services],
