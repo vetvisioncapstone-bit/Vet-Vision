@@ -22,8 +22,6 @@ services:
         sync: false   # the website's address
       - key: RECAPTCHA_SECRET_KEY
         sync: false   # Google reCAPTCHA v2 secret key (the site key goes in the frontend build as VITE_RECAPTCHA_SITE_KEY)
-      - key: GEMINI_API_KEY
-        sync: false   # admin AI assistant (Google Gemini, free tier)
       - key: DATABASE_URL
         sync: false   # hosted PostgreSQL connection string (Railway)
       - key: PYTHON_VERSION

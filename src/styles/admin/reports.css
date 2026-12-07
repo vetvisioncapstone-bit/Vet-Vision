@@ -108,7 +108,10 @@
 .report-sheet table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .report-sheet th, .report-sheet td { border-bottom: 1px solid #e6ebe8; padding: 7px 8px; text-align: left; }
 .report-sheet th { background: #f3f6f4; }
-.report-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+.report-actions { display: flex; gap: 10px; flex-wrap: wrap; max-width: 860px; margin: 0 auto 12px; }
+.report-clinic { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; margin-bottom: 16px; border-bottom: 2px solid #2d7a4d; }
+.report-clinic img { height: 48px; width: auto; }
+.report-clinic p { font-size: 18px; font-weight: 700; color: #2d7a4d; }
 .report-actions .report-btn { width: auto; padding: 9px 16px; }
 
 @media print {

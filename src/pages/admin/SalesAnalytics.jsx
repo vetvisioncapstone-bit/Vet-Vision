@@ -7,9 +7,9 @@ import { seriesFacts } from '../../utils/insights'
 
 const BRANCHES = ['Ibaan', 'San Jose']
 const METRICS = [
-  { id: 'total', label: 'Total revenue' },
+  { id: 'total', label: 'Gross revenue' },
   { id: 'sales', label: 'Product sales' },
-  { id: 'services', label: 'Service revenue' }
+  { id: 'services', label: 'Service fees' }
 ]
 
 export default function SalesAnalytics() {
@@ -127,12 +127,12 @@ export default function SalesAnalytics() {
       <div className="stats-grid">
         {BRANCHES.map((b) => (
           <div className="stat-card" key={b}>
-            <p className="stat-label">{b} revenue · {periodLabel}</p>
+            <p className="stat-label">{b} gross revenue · {periodLabel}</p>
             <p className="stat-value">{loading ? '…' : fmtMoney(per[b]?.total)}</p>
             <p className="stat-sub">
               {yoyText(b) ?? <><span className={trendClass(per[b]?.yoyGrowth)}>{fmtPct(per[b]?.yoyGrowth)}</span> vs same dates of {data?.year - 1}</>}
             </p>
-            <p className="stat-sub">Profit {fmtMoney(per[b]?.profit)} · {per[b]?.margin ?? '—'}% margin</p>
+            <p className="stat-sub">Gross profit {fmtMoney(per[b]?.profit)} · {per[b]?.margin ?? '—'}% margin</p>
           </div>
         ))}
         <div className="stat-card">
@@ -156,7 +156,7 @@ export default function SalesAnalytics() {
         <div className="table-scroll">
           <table className="data-table">
             <thead>
-              <tr><th>Branch</th><th className="num">Revenue</th><th className="num">Share</th><th className="num">Per month</th><th className="num">Per transaction</th><th className="num">Profit margin</th><th className="num">vs last year</th></tr>
+              <tr><th>Branch</th><th className="num">Gross revenue</th><th className="num">Share</th><th className="num">Per month</th><th className="num">Per transaction</th><th className="num">Profit margin</th><th className="num">vs last year</th></tr>
             </thead>
             <tbody>
               {BRANCHES.filter((b) => per[b]).map((b) => (
@@ -208,7 +208,7 @@ export default function SalesAnalytics() {
           </div>
           <div className="table-scroll">
             <table className="data-table">
-              <thead><tr><th>Month</th><th className="num">Revenue</th><th className="num">Month-over-month</th><th className="num">Year-over-year</th></tr></thead>
+              <thead><tr><th>Month</th><th className="num">Gross revenue</th><th className="num">Month-over-month</th><th className="num">Year-over-year</th></tr></thead>
               <tbody>
                 {(data?.monthly || []).map((m, i, all) => {
                   // Each change in words, with the amount it is measured against, so the owner can see where it comes from.

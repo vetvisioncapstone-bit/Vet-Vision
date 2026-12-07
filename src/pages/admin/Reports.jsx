@@ -17,7 +17,7 @@ function buildSections(type, d) {
     return [
       {
         title: 'Sales by branch',
-        headers: ['Branch', 'Product sales', 'Service revenue', 'Total revenue', 'Profit', 'Sale transactions', 'Service transactions'],
+        headers: ['Branch', 'Product sales', 'Service fees', 'Gross revenue (product sales + service fees)', 'Gross profit', 'Sale transactions', 'Service transactions'],
         rows: d.sales.branches.map((b) => [b.branch, b.sales, b.services, b.total, b.profit, b.saleTxns, b.serviceTxns]),
         money: [1, 2, 3, 4],
         total: true
@@ -38,7 +38,7 @@ function buildSections(type, d) {
   }
   if (type === 'inventory') {
     return [{
-      title: 'Items at or below reorder level (stock recorded in the system)',
+      title: 'Items at or below their reorder point (stock recorded in the system)',
       headers: ['Product', 'Category', 'Branch', 'Stock on hand', 'Reorder point'],
       rows: d.inventory.map((i) => [i.name, i.category, i.branch, i.stock, i.reorder_point ?? 'not set']),
       money: []
@@ -77,14 +77,18 @@ function ReportPreview({ report, onClose }) {
 
   return (
     <div className="report-overlay" role="dialog" aria-modal="true" aria-label={TITLES[type]}>
+      <div className="report-actions no-print">
+        <button type="button" className="report-btn" onClick={() => window.print()}>Print / Save as PDF</button>
+        <button type="button" className="report-btn" onClick={download}>Download CSV</button>
+        <button type="button" className="report-btn secondary" onClick={onClose}>Close</button>
+      </div>
       <div className="report-sheet">
-        <div className="report-actions no-print">
-          <button type="button" className="report-btn" onClick={() => window.print()}>Print / Save as PDF</button>
-          <button type="button" className="report-btn" onClick={download}>Download CSV</button>
-          <button type="button" className="report-btn secondary" onClick={onClose}>Close</button>
-        </div>
+        <header className="report-clinic">
+          <img src="/Images/EcovetLogo%201.png" alt="" />
+          <p>EcoVet Animal Clinic</p>
+        </header>
         <h1>{TITLES[type]}</h1>
-        <p className="report-meta">EcoVet Animal Clinic · {branch} · {data.period.label}</p>
+        <p className="report-meta">Branch: {branch} · Period: {data.period.label}</p>
         <p className="report-meta">Generated {at} by {by}</p>
         {sections.map((s) => (
           <section key={s.title}>

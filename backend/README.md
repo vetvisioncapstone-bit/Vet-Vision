@@ -71,7 +71,7 @@ once" test — the database trigger does the deduction, the API must never do it
 | `GET/POST events/posts/`, `DELETE events/posts/<id>/`, `GET/PUT events/availability/` | read: staff+admin, write: admin |
 | `GET/POST requests/`, `POST requests/<id>/{approve,deny,dismiss}/` | staff raise, admin resolve |
 | `GET/POST seen-followups/`, `GET branches/` | staff / admin |
-| `GET analytics/{overview,live,sales,inventory,forecast,report}/` (`?branch=`, `?year=`, `?month=`), `POST analytics/assistant/` | admin |
+| `GET analytics/{overview,live,sales,inventory,forecast,report}/` (`?branch=`, `?year=`, `?month=`) | admin |
 | `GET/POST me/pets/`, `GET me/reminders/`, `GET events/posts/` | pet owner (own pets, registration, follow-up and vaccine reminders, announcements) |
 | `GET clinic/calendar/?from=&to=` | any signed-in user (open / half day / closed per date) |
 
@@ -152,38 +152,6 @@ Staff cannot hard-delete: they raise an approval request and the admin's approva
 - `tests/test_security.py` walks every API route and asserts anonymous callers get 401, customers 403 on clinic routes and
   staff 403 on admin routes.
 
-## AI assistant (admin only, thesis section 3.6)
-
-`POST /api/analytics/assistant/` with `{message, history?, page?}` returns `{reply}` from Google Gemini (free tier),
-code in `analytics/assistant.py`.
-
-- **Setup:** create a key at <https://aistudio.google.com> in a project **without billing** (that keeps it on the
-  free tier: going over the limits returns "busy", never a bill). Put it in `backend/.env` as `GEMINI_API_KEY=...`.
-  `GEMINI_MODEL` (default `gemini-3.6-flash`) and `GEMINI_FALLBACK_MODEL` (comma-separated, default
-  `gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-lite-latest`) switch models without code
-  changes. See your limits in AI Studio.
-- **Staying available:** free-tier models are often "high demand" (503) or out of quota (429). Each question tries the
-  models in order until one answers; each has its own quota. A model that was busy, out of quota, retired (404) or
-  unreachable is skipped for 60 seconds, so the next questions go straight to one that works. Tries stop after
-  45 seconds (the web server allows 60). A connection dropped before Google answers (some networks reset many TLS
-  handshakes) is retried at once on the same model, up to 4 times.
-- **Daily reports (function calling):** the monthly context does not break figures down by day, so Gemini is given
-  one function, `get_daily_report(start_date, end_date)`. When a question is about particular days or a week ("July
-  14", "kahapon", "first week of July"), Gemini asks for it, `daily_report()` runs the query and returns per day and
-  per branch: product sales, sale count, units sold, service revenue, visits, gross profit, stock received and
-  adjusted, plus period totals, the top 10 products and services and visits by species. At most 31 days per call
-  and 3 lookups per question. Only totals and product/service names; no customer, pet, staff or transaction detail.
-  Today's date goes in the prompt so "yesterday" resolves; days without records are reported as such.
-- **What Gemini sees:** the dashboard's aggregated figures for both branches (sales, services, inventory movement,
-  KPIs, forecasts, product/service names), about 5,500 tokens, built fresh for each question. Never customer names or
-  contact details, pets or medical records (`tests/test_assistant.py` checks this). Google may use free-tier prompts
-  to improve its products, which is another reason only aggregates are sent.
-- **Behaviour:** answers from those figures only, explains (does not redo) the forecasts and fast/slow classification,
-  frames recommendations as suggestions, replies in English, Filipino or Taglish, declines off-topic and veterinary
-  medical questions.
-- **Privacy and limits:** the conversation lives in the browser for the session; the server keeps only an `ai_query`
-  audit entry (who, when; not the question). 10 questions a minute per admin.
-
 ## Backup and recovery
 
 ```bash
@@ -227,7 +195,7 @@ Register-ScheduledTask -TaskName "VET Vision weekly backup" -Action (New-Schedul
      `.python-version` picks Python 3.10 and `gunicorn.conf.py` sets the port, one worker and the 60 s timeout.
      Variables: `DATABASE_URL=${{Postgres.DATABASE_URL}}` (private network), `DJANGO_DEBUG=False`,
      `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS=<your-api-host>,healthcheck.railway.app`, `CORS_ALLOWED_ORIGINS`
-     (your website URL), `RECAPTCHA_SECRET_KEY`, `GEMINI_API_KEY`. Then Settings -> Networking -> Generate Domain (or
+     (your website URL), `RECAPTCHA_SECRET_KEY`. Then Settings -> Networking -> Generate Domain (or
      add `api.<your-domain>`).
    - **Render (free, sleeps after 15 idle minutes):** New -> Blueprint from this repo (`render.yaml`). Set
      `DATABASE_URL` (the string above), `CORS_ALLOWED_ORIGINS` (your website URL), `DJANGO_ALLOWED_HOSTS` and

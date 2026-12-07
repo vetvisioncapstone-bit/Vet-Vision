@@ -65,9 +65,8 @@ def stocked(branches):
 
 @pytest.fixture(autouse=True)
 def _no_recaptcha(settings):
-    """Tests never call Google reCAPTCHA or Gemini; test_recaptcha.py and test_assistant.py fake them where needed."""
+    """Tests never call Google reCAPTCHA; test_recaptcha.py fakes it where needed."""
     settings.RECAPTCHA_SECRET_KEY = ""
-    settings.GEMINI_API_KEY = ""
 
 
 @pytest.fixture(autouse=True)

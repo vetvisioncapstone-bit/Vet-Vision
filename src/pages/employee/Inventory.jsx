@@ -161,6 +161,7 @@ export default function Inventory() {
       <div className="scope-banner">
         <p>You are viewing inventory for your branch only.</p>
       </div>
+      <p className="form-hint"><b>Reorder point:</b> the stock level at which an item must be ordered again, so new stock arrives before it runs out. It is usually about ten days of average sales, and at least 3. At or below it, the item shows as Low stock.</p>
 
       <div className="stats-grid">
         <div className="stat-card">
@@ -316,7 +317,7 @@ export default function Inventory() {
               </div>
             </div>
 
-            <p className="form-hint">The status is worked out from the quantity and the reorder point: at or below the reorder point, the item shows as Low stock. Deleting a product needs the admin's approval: use <b>Ask to delete</b>.</p>
+            <p className="form-hint">Reorder point: the stock level at which to order again, about ten days of average sales and at least 3. At or below it, the item shows as Low stock. Deleting a product needs the admin's approval: use <b>Ask to delete</b>.</p>
 
             <button type="submit" className="modal-submit-btn" disabled={saving}>{editingId ? 'Save changes' : 'Add product'}</button>
           </form>

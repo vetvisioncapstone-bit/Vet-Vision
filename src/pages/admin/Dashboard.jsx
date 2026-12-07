@@ -146,7 +146,7 @@ export default function Dashboard() {
       <div className="stats-grid">
         {/* Each card opens the page with its details. */}
         <Link className="stat-card stat-card-link" to="/admin/sales-analytics" title="Open Sales analytics">
-          <p className="stat-label">Total revenue{partial ? ' · month to date' : ''}</p>
+          <p className="stat-label">Gross revenue{partial ? ' · month to date' : ''}</p>
           <p className="stat-value">{loading ? '…' : fmtMoney(kpis?.totalSales)}</p>
           {kpis && <Trend pct={kpis.growthRate} label={data.comparison.label} />}
           <p className="stat-sub">Product sales + service fees</p>
@@ -203,7 +203,7 @@ export default function Dashboard() {
             </div>
             {live.data?.totals ? (
               <div className="live-stats">
-                <div><p className="stat-label">Revenue</p><p className="stat-value">{fmtMoney(live.data.totals.total)}</p></div>
+                <div><p className="stat-label">Gross revenue</p><p className="stat-value">{fmtMoney(live.data.totals.total)}</p></div>
                 <div><p className="stat-label">Product sales</p><p className="stat-value">{fmtNum(live.data.totals.saleTxns)}</p></div>
                 <div><p className="stat-label">Service visits</p><p className="stat-value">{fmtNum(live.data.totals.serviceTxns)}</p></div>
               </div>

@@ -7,4 +7,4 @@ bind = f"0.0.0.0:{os.getenv('PORT', '8000')}"
 # worker would count separately and double every limit. Add a shared cache before adding workers.
 workers = 1
 threads = 4
-timeout = 60  # an AI assistant answer can take up to 45 seconds
+timeout = 60

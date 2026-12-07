@@ -8,3 +8,10 @@ Thumbs.db
 
 # Selenium IDE project: holds the local sample password
 docs/thesis/testing/*.side
+
+# SSH keys never belong in the repository
+/Vet_Vision_Main
+/Vet_Vision_Main.pub
+id_ed25519*
+id_rsa*
+*.pem

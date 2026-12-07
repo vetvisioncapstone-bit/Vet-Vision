@@ -8,7 +8,6 @@ import { errorMessage } from '../../api/client'
 import { formatDate } from '../../utils/format'
 
 import Dialog from './Dialog'
-import ChatPanel from './ChatPanel'
 function escapeText(str) {
   return str
 }
@@ -93,7 +92,6 @@ export default function Topbar({ role, onToggleSidebar }) {
       </button>
       <div className="topbar-spacer"></div>
       <div className="topbar-actions">
-        {role === 'admin' && <ChatPanel />}
         <button className="icon-btn" id="aboutBtn" aria-label="About" onClick={(e) => { e.stopPropagation(); closeAllPopovers(); setAboutOpen(true) }}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>
         </button>
@@ -112,7 +110,6 @@ export default function Topbar({ role, onToggleSidebar }) {
               <li>Real-time KPI monitoring and branch performance comparison</li>
               <li>Sales trend analysis and demand forecasting</li>
               <li>Centralized inventory and patient record management</li>
-              <li>AI-assisted analytics and chatbot support for admins</li>
             </ul>
             <p className="about-text">Developed as a Capstone Project by Bedar, Jomar Ichiro M.; Dimaculangan, Johann Jay C.; and Macalalad, Roldan &mdash; BS Information Technology (Business Analytics), Batangas State University &ndash; The National Engineering University, Alangilan Campus. May 2026.</p>
             <p className="about-modal-title about-subtitle">About EcoVet Animal Clinic</p>
