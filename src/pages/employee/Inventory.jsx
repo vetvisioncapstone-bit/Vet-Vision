@@ -161,7 +161,7 @@ export default function Inventory() {
       <div className="scope-banner">
         <p>You are viewing inventory for your branch only.</p>
       </div>
-      <p className="form-hint"><b>Reorder point:</b> the stock level at which an item must be ordered again, so new stock arrives before it runs out. It is usually about ten days of average sales, and at least 3. At or below it, the item shows as Low stock.</p>
+      <p className="form-hint"><b>Reorder point</b> is the stock level that tells you to order more. When an item's stock drops to this number or below, it shows as Low stock: order it then, so the new stock arrives before the shelf is empty. It is set to about ten days of sales, and never below 3.</p>
 
       <div className="stats-grid">
         <div className="stat-card">
@@ -231,7 +231,7 @@ export default function Inventory() {
                   )}
                   <tr>
                     <td className="product-cell">{p.name}<small className="cell-sub">{p.category}</small></td>
-                    <td><span className="branch-count"><span><b>{p.quantity}</b> <small>· reorder at {p.reorderPoint}</small></span></span></td>
+                    <td><span className="branch-count"><span><b>{p.quantity}</b> <small>· order more at {p.reorderPoint}</small></span></span></td>
                     <td><span className={`status-pill ${status.cls}`}>{status.label}</span></td>
                     <td>
                       <RowActions product={p} needsStock={status.rank > 0 && status.rank < 3} onRequest={handleRestockRequest}
@@ -295,7 +295,7 @@ export default function Inventory() {
                     </p>
                   </div>
                   <div className="form-group">
-                    <label className="form-label" htmlFor="src-pages-employee-inventory-f5">Reorder point</label>
+                    <label className="form-label" htmlFor="src-pages-employee-inventory-f5">Reorder point (order more when stock reaches)</label>
                     <input id="src-pages-employee-inventory-f5" type="number" className="form-input" min="0" step="1" placeholder="e.g. 10" required
                       value={form.reorderPoint} onChange={(e) => setForm(f => ({ ...f, reorderPoint: e.target.value }))} />
                   </div>
@@ -317,7 +317,7 @@ export default function Inventory() {
               </div>
             </div>
 
-            <p className="form-hint">Reorder point: the stock level at which to order again, about ten days of average sales and at least 3. At or below it, the item shows as Low stock. Deleting a product needs the admin's approval: use <b>Ask to delete</b>.</p>
+            <p className="form-hint">Reorder point: when stock drops to this number, the item shows as Low stock and should be ordered. Use about ten days of sales, at least 3. Deleting a product needs the admin's approval: use <b>Ask to delete</b>.</p>
 
             <button type="submit" className="modal-submit-btn" disabled={saving}>{editingId ? 'Save changes' : 'Add product'}</button>
           </form>

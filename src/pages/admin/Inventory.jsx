@@ -30,7 +30,7 @@ function BranchStock({ row, onReceive }) {
   return (
     <div className="branch-stock">
       <div className="branch-count">
-        <span><b>{row.quantity}</b> <small title="The item shows as Low stock at or below this count">· reorder at {row.reorderPoint}</small></span>
+        <span><b>{row.quantity}</b> <small>· order more at {row.reorderPoint}</small></span>
         {status.rank < 4 && <span className={`status-pill ${status.cls}`}>{status.label}</span>}
       </div>
       {/* A quiet Receive is a mouse shortcut: keyboard users reach the same action in the product's popup, which keeps
@@ -294,7 +294,7 @@ export default function Inventory() {
         </button>
       </div>
 
-      <p className="form-hint"><b>Reorder point:</b> the stock level at which an item must be ordered again, so new stock arrives before it runs out. It is usually about ten days of average sales, and at least 3. At or below it, the item shows as Low stock.</p>
+      <p className="form-hint"><b>Reorder point</b> is the stock level that tells you to order more. When an item's stock drops to this number or below, it shows as Low stock: order it then, so the new stock arrives before the shelf is empty. It is set to about ten days of sales, and never below 3.</p>
 
       <div className="table-card">
         <h2>
@@ -427,7 +427,7 @@ export default function Inventory() {
                     {editingId && <QuantityChangeHint before={editingProduct?.quantity} after={form.quantity} />}
                   </div>
                   <div className="form-group">
-                    <label className="form-label" htmlFor="src-pages-admin-inventory-f5">Reorder point</label>
+                    <label className="form-label" htmlFor="src-pages-admin-inventory-f5">Reorder point (order more when stock reaches)</label>
                     <input id="src-pages-admin-inventory-f5" type="number" className="form-input" min="0" max="99999999" step="1" placeholder="e.g. 10" required
                       value={form.reorderPoint} onChange={(e) => setForm(f => ({ ...f, reorderPoint: e.target.value }))} />
                   </div>
@@ -462,7 +462,7 @@ export default function Inventory() {
               </div>
             </div>
 
-            <p className="form-hint">Reorder point: the stock level at which to order again, about ten days of average sales and at least 3. At or below it, the item shows as Low stock. Delivery and expiration dates show when you click the product, so older stock is sold first.</p>
+            <p className="form-hint">Reorder point: when stock drops to this number, the item shows as Low stock and should be ordered. Use about ten days of sales, at least 3. Delivery and expiration dates show when you click the product, so older stock is sold first.</p>
 
             <button type="submit" className="modal-submit-btn" disabled={saving}>{editingId ? 'Save changes' : 'Add product'}</button>
           </form>
@@ -496,7 +496,7 @@ export default function Inventory() {
                     </div>
                     <div className="detail-grid">
                       <div><p className="kpi-label">Quantity</p><p className="kpi-value">{row.quantity}</p></div>
-                      <div><p className="kpi-label">Reorder point</p><p className="kpi-value">{row.reorderPoint}</p></div>
+                      <div><p className="kpi-label">Order more at (reorder point)</p><p className="kpi-value">{row.reorderPoint}</p></div>
                       <div><p className="kpi-label">Selling price</p><p className="kpi-value">{row.unitPrice == null ? 'Not set' : formatPrice(row.unitPrice)}</p></div>
                       <div><p className="kpi-label">Cost</p><p className="kpi-value">{row.unitCost == null ? 'Not set' : formatPrice(row.unitCost)}</p></div>
                       <div><p className="kpi-label">Last delivery</p><p className="kpi-value">{formatDate(row.delivery)}</p></div>
