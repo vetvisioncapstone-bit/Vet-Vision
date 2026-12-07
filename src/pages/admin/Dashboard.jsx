@@ -23,8 +23,14 @@ function Trend({ pct, label }) {
 export default function Dashboard() {
   const [branch, setBranch] = useState('All Branches')
   const [month, setMonth] = useState('') // '' = the latest month; else 'YYYY-MM' for a past one
-  const { data, loading, error, reload, updatedAt } = useAnalytics('overview', { branch, month })
-  const live = useAnalytics('live', { branch, month })
+  const [category, setCategory] = useState('') // '' = every category; else 'product:<name>' or 'service:<name>'
+  const { data, loading, error, reload, updatedAt } = useAnalytics('overview', { branch, month, category })
+  const live = useAnalytics('live', { branch, month, category })
+  // Keep the category list while another choice loads, so the picker does not empty.
+  const knownCategories = useRef(null)
+  if (data?.categories) knownCategories.current = data.categories
+  const catName = category ? category.split(':')[1].toLowerCase() : ''
+  const products = data?.topKind === 'product' // a product category: the services table lists products instead
   const past = Boolean(month)
   // Keep the month list while another month loads, so the picker does not empty and jump back to "Latest".
   const knownMonths = useRef([])
@@ -72,16 +78,17 @@ export default function Dashboard() {
   const highlights = kpis ? [
     {
       tone: !hasGrowth ? 'info' : kpis.growthRate >= 0 ? 'up' : 'down',
-      text: <>{period}: <b>{fmtMoney(kpis.totalSales)}</b> in revenue{hasGrowth ? <>, <b>{fmtPct(kpis.growthRate)}</b> compared with {data.comparison.label}</> : ''}.</>
+      text: <>{period}: <b>{fmtMoney(kpis.totalSales)}</b> in revenue{catName ? ` from ${catName}` : ''}{hasGrowth ? <>, <b>{fmtPct(kpis.growthRate)}</b> compared with {data.comparison.label}</> : ''}.</>
     },
     share.length > 1 && {
       tone: 'info',
       text: <>Ibaan brought in <b>{fmtNum(pctOf('Ibaan'))}%</b> of it and San Jose <b>{fmtNum(pctOf('San Jose'))}%</b>.</>
     },
-    topService && { tone: 'info', text: <>Most availed service: <b>{topService.service}</b>, {fmtNum(topService.count)} times at {topService.branch}.</> },
-    kpis.lowStockItems
-      ? { tone: 'warn', text: <><b>{fmtNum(kpis.lowStockItems)} product{kpis.lowStockItems === 1 ? '' : 's'}</b> need reordering, {fmtNum(kpis.outOfStockItems)} of them out of stock at a branch. <Link to="/admin/inventory?show=low">See them</Link></> }
-      : { tone: 'up', text: <>Stock is healthy: nothing is below its reorder point.</> }
+    topService && { tone: 'info', text: <>{products ? 'Best-selling product' : 'Most availed service'}: <b>{topService.service}</b>, {fmtNum(topService.count)} {products ? 'sales' : 'times'} at {topService.branch}.</> },
+    kpis.lowStockItems === null ? null
+      : kpis.lowStockItems
+        ? { tone: 'warn', text: <><b>{fmtNum(kpis.lowStockItems)} product{kpis.lowStockItems === 1 ? '' : 's'}</b>{catName ? ` in ${catName}` : ''} need reordering, {fmtNum(kpis.outOfStockItems)} of them out of stock at a branch. <Link to="/admin/inventory?show=low">See them</Link></> }
+        : { tone: 'up', text: <>Stock is healthy: nothing{catName ? ` in ${catName}` : ''} is below its reorder point.</> }
   ] : []
 
   return (
@@ -119,8 +126,28 @@ export default function Dashboard() {
             <svg className="select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
           </div>
         </div>
+        <div className="branch-filter">
+          <label htmlFor="categorySelect">Category:</label>
+          <div className="select-wrapper">
+            <select id="categorySelect" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">All categories</option>
+              {[['product', 'Products'], ['service', 'Services']].map(([kind, label]) => (
+                <optgroup key={kind} label={label}>
+                  {(knownCategories.current?.[kind] || []).map((c) => <option key={c} value={`${kind}:${c}`}>{c.toLowerCase()}</option>)}
+                </optgroup>
+              ))}
+            </select>
+            <svg className="select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
+          </div>
+        </div>
         </div>
       </div>
+      {catName && (
+        <p className="as-of">
+          Showing <b>{catName}</b> only: every card, chart and table below counts this category. ·{' '}
+          <button type="button" className="link-btn" onClick={() => setCategory('')}>Show all categories</button>
+        </p>
+      )}
 
       {error && (
         <div className="load-error">
@@ -149,17 +176,19 @@ export default function Dashboard() {
           <p className="stat-label">Gross revenue{partial ? ' · month to date' : ''}</p>
           <p className="stat-value">{loading ? '…' : fmtMoney(kpis?.totalSales)}</p>
           {kpis && <Trend pct={kpis.growthRate} label={data.comparison.label} />}
-          <p className="stat-sub">Product sales + service fees</p>
+          <p className="stat-sub">{catName ? `${catName} only` : 'Product sales + service fees'}</p>
         </Link>
         <Link className="stat-card stat-card-link" to="/admin/patients" title="Open Patients">
           <p className="stat-label">Customers served</p>
           <p className="stat-value">{loading ? '…' : fmtNum(kpis?.clientsServed)}</p>
-          <p className="stat-sub">Pet owners who bought or visited{partial ? ' this month so far' : ''} (walk-ins not counted)</p>
+          <p className="stat-sub">Pet owners who {catName ? `bought or availed ${catName}` : 'bought or visited'}{partial ? ' this month so far' : ''} (walk-ins not counted)</p>
         </Link>
         <Link className={`stat-card stat-card-link${kpis?.lowStockItems ? ' alert' : ''}`} to="/admin/inventory?show=low" title="Open these items in Inventory">
           <p className="stat-label">Products to reorder{past ? ` · end of ${asOf}` : ''}</p>
-          <p className="stat-value">{loading ? '…' : fmtNum(kpis?.lowStockItems)}</p>
-          {kpis && <p className="stat-sub">At or below the reorder point at a branch · {fmtNum(kpis.outOfStockItems)} out of stock, of {fmtNum(kpis.trackedItems)} products</p>}
+          <p className={`stat-value${kpis?.lowStockItems === null ? ' muted' : ''}`}>{loading ? '…' : fmtNum(kpis?.lowStockItems)}</p>
+          {kpis && (kpis.lowStockItems === null
+            ? <p className="stat-sub">A service category has no stock of its own</p>
+            : <p className="stat-sub">At or below the reorder point at a branch · {fmtNum(kpis.outOfStockItems)} out of stock, of {fmtNum(kpis.trackedItems)} products{catName ? ` in ${catName}` : ''}</p>)}
         </Link>
         <Link className="stat-card stat-card-link" to="/admin/sales-analytics" title="Open the branch comparison">
           <p className="stat-label">Branch share of revenue</p>
@@ -183,7 +212,7 @@ export default function Dashboard() {
         <div className="chart-card">
           <div className="card-head">
             <h2>Monthly revenue</h2>
-            <p className="card-note">What each branch earned in the 12 months up to {asOf || 'the latest month'}. {asOf ? `${asOf} is the solid bar.` : ''}</p>
+            <p className="card-note">What each branch earned{catName ? ` from ${catName}` : ''} in the 12 months up to {asOf || 'the latest month'}. {asOf ? `${asOf} is the solid bar.` : ''}</p>
           </div>
           {loading ? <div className="skeleton" style={{ height: 300 }} /> : bars.length ? (
             <>
@@ -216,7 +245,7 @@ export default function Dashboard() {
           <div className="chart-card">
             <div className="card-head">
               <h2>Branch share</h2>
-              <p className="card-note">Who earned what in {asOf || 'this month'}{partial ? ' so far' : ''}</p>
+              <p className="card-note">Who earned what{catName ? ` from ${catName}` : ''} in {asOf || 'this month'}{partial ? ' so far' : ''}</p>
             </div>
             {share.length ? (
               <div className="donut-row">
@@ -242,7 +271,7 @@ export default function Dashboard() {
         <div className="table-card">
           <div className="card-head">
             <h2>{past && asOf ? `Last transactions of ${asOf}` : 'Latest transactions'}</h2>
-            <p className="card-note">The 10 most recent sales and visits</p>
+            <p className="card-note">The 10 most recent sales and visits{catName ? ` that include ${catName} (whole amount shown)` : ''}</p>
           </div>
           <div className="table-scroll">
             <table className="data-table">
@@ -265,8 +294,8 @@ export default function Dashboard() {
 
         <div className="table-card">
           <div className="card-head">
-            <h2>Most availed services</h2>
-            <p className="card-note">Ranked by most visits. The last column compares each service with the earlier dates.</p>
+            <h2>{products ? 'Best-selling products' : 'Most availed services'}</h2>
+            <p className="card-note">{products ? 'Ranked by most sales' : 'Ranked by most visits'}{catName ? `, ${catName} only` : ''}. The last column compares each {products ? 'product' : 'service'} with the earlier dates.</p>
             {data?.current && (
               <dl className="date-chips">
                 <div className="date-chip date-chip-now"><dt>Counted</dt><dd>{fmtRange(data.current.from, data.current.to)}</dd></div>
@@ -276,7 +305,7 @@ export default function Dashboard() {
           </div>
           <div className="table-scroll">
             <table className="data-table">
-              <thead><tr><th className="rank" aria-label="Rank">#</th><th>Service</th><th className="num">Times</th><th className="num">vs {data?.comparison ? fmtRange(data.comparison.from, data.comparison.to).replace(/, \d{4}$/, '') : 'before'}</th></tr></thead>
+              <thead><tr><th className="rank" aria-label="Rank">#</th><th>{products ? 'Product' : 'Service'}</th><th className="num">Times</th><th className="num">vs {data?.comparison ? fmtRange(data.comparison.from, data.comparison.to).replace(/, \d{4}$/, '') : 'before'}</th></tr></thead>
               <tbody>
                 {(data?.topServices || []).map((s, i) => (
                   <tr key={`${s.service}-${s.branch}`}>
@@ -290,7 +319,7 @@ export default function Dashboard() {
                   </tr>
                 ))}
                 {!loading && !data?.topServices?.length && (
-                  <tr><td colSpan="4" className="empty-state">No patient visits recorded yet.</td></tr>
+                  <tr><td colSpan="4" className="empty-state">{catName ? `Nothing in ${catName} in this period.` : 'No patient visits recorded yet.'}</td></tr>
                 )}
               </tbody>
             </table>

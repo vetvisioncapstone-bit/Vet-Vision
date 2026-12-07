@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { markFollowUpDone, useOpenPatientFromLink, usePatient, usePatients } from '../../hooks/usePatients'
 import FollowUpFields, { FollowUpDue, NO_FOLLOW_UP, followUpPayload } from '../../components/shared/FollowUpFields'
 import PurchaseEntry, { historyOf } from '../../components/shared/PurchaseEntry'
+import DiagnosisInput from '../../components/shared/DiagnosisInput'
 import PatientPrintSheet from './PatientPrintSheet'
 import { PrescriptionFields, newPrescription } from './Prescription'
 import { useDebounced } from '../../hooks/useDebounced'
@@ -85,6 +86,7 @@ export default function Patients() {
   const [consultDate, setConsultDate] = useState(todayIso())
   const [consultWeight, setConsultWeight] = useState('')
   const [consultNotes, setConsultNotes] = useState('')
+  const [consultDiagnosis, setConsultDiagnosis] = useState('')
   const [pendingAvailedItems, setPendingAvailedItems] = useState([])
   const [pickerKey, setPickerKey] = useState(0)
   const [labResults, setLabResults] = useState([]) // [{ name, dataUrl }]: several pictures per visit
@@ -247,6 +249,7 @@ export default function Patients() {
     setConsultDate(todayIso())
     setConsultWeight('')
     setConsultNotes('')
+    setConsultDiagnosis('')
     setPendingAvailedItems([])
     setLabResults([])
     setPrescription(null)
@@ -298,6 +301,7 @@ export default function Patients() {
       date: consultDate,
       weight: withKg(consultWeight),
       notes: consultNotes.trim(),
+      diagnosis: consultDiagnosis.trim(),
       availedItems: toPayload(pendingAvailedItems),
       remarks: consultRemarks.trim(),
       labResults: labResults.map(({ name, dataUrl }) => ({ name, image: dataUrl })),
@@ -713,6 +717,7 @@ export default function Patients() {
                   <label className="form-label" htmlFor="consultNotes">Treatment / findings <span className="required">*</span></label>
                   <textarea id="consultNotes" className="form-input" rows="3" placeholder="Findings and treatment given…" required value={consultNotes} onChange={(e) => setConsultNotes(e.target.value)}></textarea>
                 </div>
+                <DiagnosisInput id="consultDiagnosis" value={consultDiagnosis} onChange={setConsultDiagnosis} />
                 <div className="form-group">
                   <label className="form-label">Services / products</label>
                   <AvailedItemsPicker key={pickerKey} branch={currentPatient.branch} weight={consultWeight} items={pendingAvailedItems} onChange={setPendingAvailedItems} />
@@ -795,13 +800,14 @@ export default function Patients() {
                             </button>
                           </div>
                         </div>
+                        {c.diagnosis && <p className="consultation-field"><span className="consultation-field-label">Diagnosis:</span> {c.diagnosis}</p>}
                         <p className="consultation-field">{c.notes}</p>
                         {c.services && <p className="consultation-field"><span className="consultation-field-label">Availed:</span> {c.services}</p>}
                         {c.totalPrice ? <p className="consultation-total">Total: {formatPrice(c.totalPrice)}</p> : null}
                         {c.remarks && <p className="consultation-remarks">{c.remarks}</p>}
                         {c.prescription && (
                           <div className="consultation-rx">
-                            <p className="consultation-field-label">Prescription{c.diagnosis ? ` · ${c.diagnosis}` : ''}</p>
+                            <p className="consultation-field-label">Prescription</p>
                             <p className="consultation-rx-text">{c.prescription.rx}</p>
                           </div>
                         )}

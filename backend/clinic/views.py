@@ -6,7 +6,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
-from django.db.models import DateField, Exists, F, Max, OuterRef, Prefetch, Q, Subquery
+from django.db.models import Count, DateField, Exists, F, Max, OuterRef, Prefetch, Q, Subquery
 from django.db.models.functions import Cast, Greatest
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied
@@ -349,6 +349,9 @@ class PrescriptionInput(serializers.Serializer):
     ptr = serializers.CharField(required=False, allow_blank=True, max_length=40)
 
 
+HEALTHY = "Healthy (routine visit)"  # the diagnosis for a visit with no illness; the illness forecast skips it
+
+
 class ConsultationInput(serializers.Serializer):
     date = serializers.DateField()
     weight = serializers.CharField(required=False, allow_blank=True, max_length=40)
@@ -358,6 +361,7 @@ class ConsultationInput(serializers.Serializer):
     labResults = Attachment(many=True, required=False, max_length=MAX_ATTACHMENTS)
     waivers = Attachment(many=True, required=False, max_length=MAX_ATTACHMENTS)
     followUp = serializers.BooleanField(required=False, default=False)
+    diagnosis = serializers.CharField(required=False, allow_blank=True, max_length=200)  # or the reason for the visit
     followUpNote = serializers.CharField(required=False, allow_blank=True, max_length=200)  # the service that is due
     followUpDate = serializers.DateField(required=False, allow_null=True)
     prescription = PrescriptionInput(required=False, allow_null=True)
@@ -456,6 +460,11 @@ class ConsultationCreate(APIView):
             require(request.user, "sales", "Your position can bill services only, not products.")
         follow_up = d.get("followUp", False)
         note = (d.get("followUpNote") or "").strip() if follow_up else ""
+        rx = d.get("prescription")
+        # Every visit records its diagnosis (or "Healthy (routine visit)"): the illness forecast is built from them.
+        diagnosis = (d.get("diagnosis") or (rx or {}).get("diagnosis") or "").strip()
+        if not diagnosis:
+            raise serializers.ValidationError({"diagnosis": "Enter the diagnosis, or the reason for the visit."})
         due = d.get("followUpDate") if follow_up else None
         if follow_up and not note:
             raise serializers.ValidationError({"followUpNote": "Choose the service the follow-up is for."})
@@ -465,7 +474,6 @@ class ConsultationCreate(APIView):
             raise serializers.ValidationError({"followUpDate": "The follow-up must be after this visit."})
 
         branch = pet.customer.branch
-        rx = d.get("prescription")
         items = d.get("availedItems", [])
         services = [i for i in items if i["type"] == "Service"]
         products = [i for i in items if i["type"] == "Product"]
@@ -508,7 +516,7 @@ class ConsultationCreate(APIView):
             follow_up=follow_up,
             follow_up_note=note or None,
             follow_up_date=due,
-            diagnosis=(rx or {}).get("diagnosis", "").strip() or None,
+            diagnosis=diagnosis,
             prescription=rx and {
                 "rx": rx["rx"].strip(),
                 "nextAppointment": rx["nextAppointment"].isoformat() if rx.get("nextAppointment") else "",
@@ -564,6 +572,18 @@ class FollowUpDone(APIView):
         pet.save(update_fields=["status", "follow_up_note", "follow_up_date"])
         record(request, "followup.done", target=pet.pet_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DiagnosisList(APIView):
+    """Diagnoses already on record, most used first, offered as suggestions in the consultation form so the same
+    illness is written the same way each time (the illness forecast counts them by name)."""
+
+    permission_classes = [IsClinicStaff]
+
+    def get(self, request):
+        names = (MedicalRecord.objects.exclude(diagnosis__isnull=True).exclude(diagnosis="")
+                 .values_list("diagnosis", flat=True).annotate(n=Count("pk")).order_by("-n")[:200])
+        return Response([HEALTHY] + [n for n in names if n.lower() != HEALTHY.lower()])
 
 
 def remove_consultation(rec):

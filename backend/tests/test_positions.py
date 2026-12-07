@@ -15,7 +15,7 @@ def staff(branches, position):
 
 
 def visit(**over):
-    return {"date": "2026-09-24", "notes": "Checked", **over}
+    return {"date": "2026-09-24", "notes": "Checked", "diagnosis": "Skin allergy", **over}
 
 
 def test_me_lists_the_abilities_of_the_position(branches):

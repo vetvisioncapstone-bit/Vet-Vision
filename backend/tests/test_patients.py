@@ -21,7 +21,7 @@ DUE = "2026-10-08"  # two weeks after the visit below
 
 
 def consult(**over):
-    return {"date": "2026-09-24", "notes": "Checked", **over}
+    return {"date": "2026-09-24", "notes": "Checked", "diagnosis": "Skin allergy", **over}
 
 
 def test_create_patient_and_duplicate_email(staff_ibaan):
@@ -186,6 +186,18 @@ def test_follow_up_needs_a_service_and_a_later_date(staff_ibaan):
     assert "followUpDate" in c.post(url, consult(followUp=True, followUpNote="Vaccination", followUpDate="2026-09-24")).data
 
 
+def test_every_visit_needs_a_diagnosis_and_past_ones_are_suggested(staff_ibaan):
+    c = client_for(staff_ibaan)
+    pid = c.post("/api/patients/", PATIENT).data["id"]
+    url = f"/api/patients/{pid}/consultations/"
+    assert "diagnosis" in c.post(url, consult(diagnosis="  ")).data
+    rx = c.post(url, consult(diagnosis="", prescription={"rx": "Amoxicillin", "diagnosis": "Kennel cough"}), format="json")
+    assert rx.status_code == 201 and rx.data["consultations"][0]["diagnosis"] == "Kennel cough"  # older form, Rx box
+    c.post(url, consult())
+    c.post(url, consult())
+    assert c.get("/api/diagnoses/").data == ["Healthy (routine visit)", "Skin allergy", "Kennel cough"]
+
+
 def test_follow_up_list_and_marking_one_done(staff_ibaan, staff_sanjose):
     c = client_for(staff_ibaan)
     late = c.post("/api/patients/", PATIENT).data["id"]
@@ -248,11 +260,11 @@ def test_a_consultation_can_carry_a_prescription(staff_ibaan):
     pid = c.post("/api/patients/", PATIENT).data["id"]
     rx = {"diagnosis": "Otitis externa", "rx": "Otomax ear drops\n3 drops twice a day for 7 days",
           "nextAppointment": "2026-10-01", "veterinarian": "Dr. Reyes", "licenseNo": "0012345", "ptr": "PTR-998"}
-    saved = c.post(f"/api/patients/{pid}/consultations/", consult(prescription=rx)).data["consultations"][0]
+    saved = c.post(f"/api/patients/{pid}/consultations/", consult(diagnosis="", prescription=rx)).data["consultations"][0]
     assert saved["diagnosis"] == "Otitis externa"
     assert saved["prescription"] == {k: v for k, v in rx.items() if k != "diagnosis"}
     plain = c.post(f"/api/patients/{pid}/consultations/", consult()).data["consultations"][1]
-    assert plain["prescription"] is None and plain["diagnosis"] == ""
+    assert plain["prescription"] is None and plain["diagnosis"] == "Skin allergy"
     bad = c.post(f"/api/patients/{pid}/consultations/", consult(prescription={"diagnosis": "x"}))
     assert bad.status_code == 400 and "prescription" in bad.data  # the Rx itself is required
 

@@ -106,6 +106,34 @@ def test_overview_totals_growth_and_branch_filter(admin, history):
     assert get(admin, "overview/?branch=Atlantis").status_code == 400
 
 
+def test_category_filter_narrows_the_dashboard(admin, history, branches):
+    toy = Product.objects.create(product_id="PRD-0002", product_name="Chew Toy", category="Toys")
+    Inventory.objects.create(inventory_id="INV-000003", product=toy, branch=branches[0], quantity_on_hand=10)
+    add_sale(branches[0], 200, date(2026, 8, 20), 2, toy)
+    food = get(admin, "overview/?category=product:Food").data
+    assert food["kpis"]["totalSales"] == 81 * PRICE and food["kpis"]["previousTotalSales"] == 70 * PRICE
+    assert food["trend"][-1]["total"] == 81 * PRICE and food["topKind"] == "product"
+    assert food["topServices"][0]["service"] == "Dog Food 5kg" and food["kpis"]["trackedItems"] == 1
+    toys = get(admin, "overview/?category=product:Toys").data
+    assert toys["kpis"]["totalSales"] == 2 * PRICE and toys["branchShare"][0]["total"] == 2 * PRICE
+    assert [t["service"] for t in toys["topServices"]] == ["Chew Toy"]
+    assert get(admin, "overview/").data["kpis"]["totalSales"] == 83 * PRICE  # every category
+    vacc = get(admin, "overview/?category=service:VACCINES").data
+    assert vacc["kpis"]["totalSales"] == 0 and vacc["kpis"]["lowStockItems"] is None and vacc["topKind"] == "service"
+    assert "Toys" in food["categories"]["product"]
+    live = get(admin, "live/?category=product:Toys").data
+    assert [t["id"] for t in live["recent"]] == ["SL-I-000200"] and live["totals"]["total"] == 0  # nothing on the 31st
+
+
+def test_forecast_by_category(admin, history):
+    r = get(admin, "forecast/").data
+    food = r["categories"]["products"][0]
+    assert food["name"] == "Food" and r["categories"]["services"] == []
+    assert food["forecast"] == pytest.approx((30 + 40 + 50 + 60 + 70 + 81) / 6, abs=0.01)  # units sold, Mar..Aug
+    assert food["history"][-1] == {"month": "2026-08", "value": 81}
+    assert "peakMonths" in food["season"]
+
+
 def test_running_month_is_month_to_date_against_the_same_days_last_month(admin, history, branches):
     add_sale(branches[0], 100, date(2026, 9, 20), 5, history)  # September is running: latest record is the 20th
     r = get(admin, "overview/").data

@@ -99,7 +99,7 @@ def test_a_billed_service_uses_up_its_supplies(admin, staff_ibaan, stocked):
         "ownerName": "Maria", "ownerSurname": "Santos", "ownerAddress": "Rizal St", "ownerMobile": "0917",
         "petName": "Bantay", "petSpecie": "Dog", "petBreed": "Aspin", "petSex": "Male", "petDob": "2023-05-10",
         "petMarking": "Brown"}).data["id"]
-    r = c.post(f"/api/patients/{pid}/consultations/", {"date": "2026-09-28", "notes": "Dewormed", "availedItems": [
+    r = c.post(f"/api/patients/{pid}/consultations/", {"date": "2026-09-28", "notes": "Dewormed", "diagnosis": "Worms", "availedItems": [
         {"type": "Service", "serviceId": sid, "price": 200, "quantity": 1}]}, format="json")
     assert r.status_code == 201
     shelf.refresh_from_db()

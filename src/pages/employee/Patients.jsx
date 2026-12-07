@@ -3,6 +3,7 @@ import { markFollowUpDone, useOpenPatientFromLink, usePatient, usePatients } fro
 import { useServiceCatalog } from '../../hooks/useInventory'
 import FollowUpFields, { FollowUpDue, NO_FOLLOW_UP, followUpPayload } from '../../components/shared/FollowUpFields'
 import PurchaseEntry, { historyOf } from '../../components/shared/PurchaseEntry'
+import DiagnosisInput from '../../components/shared/DiagnosisInput'
 import { useDebounced } from '../../hooks/useDebounced'
 import { getLastVisitDate } from '../../utils/visits'
 import { useToast } from '../../components/shared/Toast'
@@ -36,7 +37,7 @@ const EMPTY_PATIENT_FORM = {
   petName: '', petSpecie: '', petBreed: '', petSex: '', petDob: '', petAge: '', petMarking: ''
 }
 
-const EMPTY_CONSULT_FORM = { date: '', weight: '', notes: '', remarks: '', availedItems: [], prescription: null, labResults: [], waivers: [], followUp: NO_FOLLOW_UP }
+const EMPTY_CONSULT_FORM = { date: '', weight: '', notes: '', diagnosis: '', remarks: '', availedItems: [], prescription: null, labResults: [], waivers: [], followUp: NO_FOLLOW_UP }
 
 export default function Patients() {
   const [ask, confirmBox] = useConfirm() // styled "are you sure?" box for deletes
@@ -184,6 +185,7 @@ export default function Patients() {
         date: consultForm.date,
         weight: withKg(consultForm.weight),
         notes: consultForm.notes.trim(),
+        diagnosis: consultForm.diagnosis.trim(),
         remarks: consultForm.remarks.trim(),
         availedItems: toPayload(consultForm.availedItems),
         labResults: consultForm.labResults.map(({ name, dataUrl }) => ({ name, image: dataUrl })),
@@ -437,6 +439,7 @@ export default function Patients() {
                   <label className="form-label" htmlFor="src-pages-employee-patients-f15">Treatment / findings <span className="required">*</span></label>
                   <textarea id="src-pages-employee-patients-f15" className="form-input" rows="3" required value={consultForm.notes} onChange={(e) => setConsultForm(f => ({ ...f, notes: e.target.value }))}></textarea>
                 </div>
+                <DiagnosisInput id="staffConsultDiagnosis" value={consultForm.diagnosis} onChange={(diagnosis) => setConsultForm(f => ({ ...f, diagnosis }))} />
                 <div className="form-group">
                   <label className="form-label" htmlFor="src-pages-employee-patients-f16">Remarks</label>
                   <input id="src-pages-employee-patients-f16" type="text" className="form-input" value={consultForm.remarks} onChange={(e) => setConsultForm(f => ({ ...f, remarks: e.target.value }))} />
@@ -487,13 +490,14 @@ export default function Patients() {
                         {c.weight && <span className="consultation-weight">{c.weight}</span>}
                       </span>
                     </div>
+                    {c.diagnosis && <p className="consultation-field"><span className="consultation-field-label">Diagnosis:</span> {c.diagnosis}</p>}
                     <p className="consultation-field">{c.notes}</p>
                     {c.services && <p className="consultation-field"><span className="consultation-field-label">Availed:</span> {c.services}</p>}
                     {c.totalPrice ? <p className="consultation-total">Total: {formatPrice(c.totalPrice)}</p> : null}
                     {c.remarks && <p className="consultation-remarks">{c.remarks}</p>}
                     {c.prescription && (
                       <div className="consultation-rx">
-                        <p className="consultation-field-label">Prescription{c.diagnosis ? ` · ${c.diagnosis}` : ''}</p>
+                        <p className="consultation-field-label">Prescription</p>
                         <p className="consultation-rx-text">{c.prescription.rx}</p>
                       </div>
                     )}

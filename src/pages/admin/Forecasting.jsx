@@ -69,25 +69,30 @@ const season = (i) => (i === null ? null : i >= 1.2 ? ['Peak season', 'rel-judge
 // Heat-map shade for a seasonal index: white at the average month, darker red the busier, pale green the quieter.
 const shade = (i) => (i === null ? '#f3f4f3' : i >= 1 ? `rgba(196, 64, 50, ${Math.min(0.85, (i - 1) * 1.4)})` : `rgba(45, 122, 77, ${Math.min(0.5, (1 - i) * 1.2)})`)
 
-// Which illnesses the clinic should prepare for next month: cases per diagnosis from the consultation records,
-// forecast with the same Moving Average as everything else and adjusted by each illness's season over the years
-// (some come in waves at the same time every year, so stock and doctors can be ready before the wave).
-function IllnessOutlook({ items, month }) {
+// What the clinic should prepare for next month, ranked: illnesses (cases per diagnosis from the consultation
+// records), or service and product categories (visits and units). Each is forecast with the same Moving Average as
+// everything else and adjusted by its season over the years (some come in waves at the same time every year, so
+// stock and doctors can be ready before the wave).
+const ILLNESSES = {
+  title: 'Illness outlook', rank: 'Most likely active', unit: 'cases', row: 'Illness', pick: 'an illness',
+  intro: 'From the diagnosis recorded at each consultation. Expected cases are'
+}
+function IllnessOutlook({ items, month, text = ILLNESSES }) {
   const [picked, setPicked] = useState(null)
   if (!items?.length) return null
   const top = items.slice(0, 8)
   const max = Math.max(...top.map((i) => i.expected), 1)
   const sel = items.find((i) => i.name === picked) || items[0]
   const target = Number(month.split('-')[1]) - 1
-  const points = [...sel.history.map((h) => ({ label: fmtMonth(h.month), actual: h.cases })), { label: fmtMonth(month), forecast: sel.forecast }]
+  const points = [...sel.history.map((h) => ({ label: fmtMonth(h.month), actual: h.cases ?? h.value })), { label: fmtMonth(month), forecast: sel.forecast }]
   const tag = season(sel.season.index)
   return (
     <>
-      <h2 className="section-title">Illness outlook · {fmtMonth(month, true)}</h2>
-      <p className="as-of">From the diagnosis recorded at each consultation. Expected cases are the Moving Average of the last 6 months, adjusted by how {MONTH_NAMES[target]} usually compares with other months over the past years. Click an illness to see its trend.</p>
+      <h2 className="section-title">{text.title} · {fmtMonth(month, true)}</h2>
+      <p className="as-of">{text.intro} the Moving Average of the last 6 months, adjusted by how {MONTH_NAMES[target]} usually compares with other months over the past years. Click {text.pick} to see its trend.</p>
       <div className="forecast-grid">
         <div className="chart-card">
-          <h2>Most likely active</h2>
+          <h2>{text.rank}</h2>
           <ol className="illness-rank">
             {top.map((i) => {
               const t = season(i.season.index)
@@ -96,7 +101,7 @@ function IllnessOutlook({ items, month }) {
                   <button type="button" className={`illness-row${i === sel ? ' selected' : ''}`} aria-pressed={i === sel} onClick={() => setPicked(i.name)}>
                     <span className="illness-name">{i.name}</span>
                     <span className="illness-bar" aria-hidden="true"><span style={{ width: `${(i.expected / max) * 100}%` }} /></span>
-                    <span className="illness-count">{fmtNum(Math.round(i.expected))} cases</span>
+                    <span className="illness-count">{fmtNum(Math.round(i.expected))} {text.unit}</span>
                     {t && <span className={`rel-tag ${t[1]}`}>{t[0]}</span>}
                   </button>
                 </li>
@@ -108,19 +113,19 @@ function IllnessOutlook({ items, month }) {
           <h2>{sel.name}</h2>
           <LineChart points={points} format={fmtNum} />
           <p className="accuracy-note">
-            Moving Average: about <strong>{fmtNum(Math.round(sel.forecast))} cases</strong> in {fmtMonth(month, true)}.
+            Moving Average: about <strong>{fmtNum(Math.round(sel.forecast))} {text.unit}</strong> in {fmtMonth(month, true)}.
             {tag && sel.season.index !== null && <> With its season, expect about <strong>{fmtNum(Math.round(sel.expected))}</strong> ({tag[0].toLowerCase()}: {MONTH_NAMES[target]} is usually {pct((sel.season.index - 1) * 100)} vs an average month over {sel.season.years} years).</>}
             {sel.season.peakMonths.length > 0 && <> Usually peaks in {sel.season.peakMonths.map((m) => MONTH_NAMES[m - 1]).join(', ')}.</>}
           </p>
-          <Accuracy a={sel.accuracy} unit="cases" block />
+          <Accuracy a={sel.accuracy} unit={text.unit} block />
         </div>
       </div>
       <div className="table-card" style={{ marginTop: 16 }}>
         <h2>Season calendar</h2>
-        <p className="card-note">Each square is how busy that month usually is for the illness, from every year on record: darker red is busier than an average month, green is quieter. The outlined column is {MONTH_NAMES[target]}.</p>
+        <p className="card-note">Each square is how busy that month usually is for the {text.row.toLowerCase()}, from every year on record: darker red is busier than an average month, green is quieter. The outlined column is {MONTH_NAMES[target]}.</p>
         <div className="table-scroll">
           <table className="season-map">
-            <thead><tr><th scope="col">Illness</th>{MONTH_INITIALS.map((m, i) => <th key={i} scope="col" className={i === target ? 'target' : ''} title={MONTH_NAMES[i]}>{m}</th>)}</tr></thead>
+            <thead><tr><th scope="col">{text.row}</th>{MONTH_INITIALS.map((m, i) => <th key={i} scope="col" className={i === target ? 'target' : ''} title={MONTH_NAMES[i]}>{m}</th>)}</tr></thead>
             <tbody>
               {items.slice(0, 12).map((i) => (
                 <tr key={i.name}>
@@ -377,6 +382,16 @@ export default function Forecasting() {
       )}
 
       {data && <IllnessOutlook items={data.illnesses} month={forecastMonth} />}
+      {data?.categories && <>
+        <IllnessOutlook items={data.categories.services} month={forecastMonth} text={{
+          title: 'Service demand by category', rank: 'Busiest service categories', unit: 'visits', row: 'Category',
+          pick: 'a category', intro: 'Visits per service category (vaccines, grooming, laboratory tests and so on). Expected visits are'
+        }} />
+        <IllnessOutlook items={data.categories.products} month={forecastMonth} text={{
+          title: 'Product needs by category', rank: 'Most needed product categories', unit: 'units', row: 'Category',
+          pick: 'a category', intro: 'Units sold per product category, for ordering stock ahead. Expected units are'
+        }} />
+      </>}
 
       {data?.accuracy && (
         <div className="table-card" style={{ marginTop: 24 }}>

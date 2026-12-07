@@ -6,7 +6,8 @@ import '../../styles/shared/consult-extras.css'
 // clinic's paper Rx pad (letterhead, patient lines, the Rx symbol, the faint veterinary caduceus and the vet's
 // signature block). Patient name, age, weight and date come from the consultation itself.
 
-const EMPTY_RX = { diagnosis: '', rx: '', nextAppointment: '', veterinarian: '', licenseNo: '', ptr: '' }
+// The diagnosis is the consultation's own field (DiagnosisInput); the printed Rx shows it from there.
+const EMPTY_RX = { rx: '', nextAppointment: '', veterinarian: '', licenseNo: '', ptr: '' }
 
 // Every prescription starts blank: the vet's name, License No. and PTR are typed each time, never carried over from
 // whoever used this browser before. (An earlier version remembered them; that copy is removed here.)
@@ -32,10 +33,7 @@ export function PrescriptionFields({ value, onChange, onRemove }) {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
         </button>
       </div>
-      <div className="form-row">
-        {input('diagnosis', 'Diagnosis', { maxLength: 200 })}
-        {input('nextAppointment', 'Next appointment', { type: 'date' })}
-      </div>
+      {input('nextAppointment', 'Next appointment', { type: 'date' })}
       <div className="form-group">
         <label className="form-label" htmlFor="rx-rx">Prescription <span className="required">*</span></label>
         <textarea id="rx-rx" className="form-input" rows="5" required maxLength={4000}

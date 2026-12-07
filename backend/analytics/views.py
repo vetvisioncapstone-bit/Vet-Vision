@@ -96,17 +96,41 @@ def days_in(month):
     return calendar.monthrange(month.year, month.month)[1]
 
 
-def period_totals(start, end, bsql, bparams):
-    """Revenue and transaction counts between two dates, straight from the line views."""
+# The two line views: product sales and service visits. (view, date column, transaction id, item name column)
+LINES = {
+    "product": ("v_sale_lines", "sale_date", "sale_id", "product_name"),
+    "service": ("v_service_lines", "txn_date", "service_txn_id", "service_name"),
+}
+
+
+def category_filter(request):
+    """('product' or 'service', category) from ?category=product:DOG FOOD or ?category=service:VACCINES, or None
+    for every category (the dashboard's category filter)."""
+    kind, _, name = (request.query_params.get("category") or "").partition(":")
+    return (kind, name) if kind in LINES and name else None
+
+
+def cat_sql(cat, kind):
+    """SQL keeping only the picked category in the `kind` line view. The other view has none of it, so it gets
+    nothing at all (a product category has no service visits)."""
+    if not cat:
+        return "", ()
+    return (" AND category = %s", (cat[1],)) if cat[0] == kind else (" AND FALSE", ())
+
+
+def period_totals(start, end, bsql, bparams, cat=None):
+    """Revenue and transaction counts between two dates, straight from the line views (one category, if given)."""
+    psql, pparams = cat_sql(cat, "product")
+    ssql, sparams = cat_sql(cat, "service")
     sale = rows(
         "SELECT COALESCE(sum(line_total), 0) AS gross, COALESCE(sum(line_profit), 0) AS profit, "
-        "count(DISTINCT sale_id) AS txns FROM v_sale_lines WHERE sale_date BETWEEN %s AND %s" + bsql,
-        (start, end, *bparams),
+        "count(DISTINCT sale_id) AS txns FROM v_sale_lines WHERE sale_date BETWEEN %s AND %s" + bsql + psql,
+        (start, end, *bparams, *pparams),
     )[0]
     svc = rows(
         "SELECT COALESCE(sum(line_total), 0) AS gross, COALESCE(sum(line_profit), 0) AS profit, "
-        "count(DISTINCT service_txn_id) AS txns FROM v_service_lines WHERE txn_date BETWEEN %s AND %s" + bsql,
-        (start, end, *bparams),
+        "count(DISTINCT service_txn_id) AS txns FROM v_service_lines WHERE txn_date BETWEEN %s AND %s" + bsql + ssql,
+        (start, end, *bparams, *sparams),
     )[0]
     return {
         "sales": float(sale["gross"]), "services": float(svc["gross"]),
@@ -163,6 +187,31 @@ def kpi_rows(start, end, extra="", params=()):
     )
 
 
+def category_kpi_rows(start, end, bsql, bparams, cat):
+    """kpi_rows for one category, added up from the line views (the monthly KPI view has no categories)."""
+    out = {}
+    for kind, (view, _, id_col, _) in LINES.items():
+        csql, cparams = cat_sql(cat, kind)
+        for r in rows(
+            f"SELECT branch_id, branch_name, month, count(DISTINCT {id_col}) AS txns, sum(line_total) AS gross "
+            f"FROM {view} WHERE month BETWEEN %s AND %s" + bsql + csql + " GROUP BY 1, 2, 3",
+            (start, end, *bparams, *cparams),
+        ):
+            k = out.setdefault((r["branch_id"], r["month"]), {
+                "branch_id": r["branch_id"], "branch_name": r["branch_name"], "month": r["month"],
+                "sale_txns": 0, "service_txns": 0, "total_gross": 0.0})
+            k["sale_txns" if kind == "product" else "service_txns"] += r["txns"]
+            k["total_gross"] += float(r["gross"] or 0)
+    return sorted(out.values(), key=lambda r: r["month"])
+
+
+def categories():
+    """The choices for the dashboard's category filter."""
+    return {kind: [r["category"] for r in rows(
+        f"SELECT DISTINCT category FROM {table} WHERE category IS NOT NULL AND category <> '' ORDER BY 1")]
+        for kind, table in (("product", "product"), ("service", "service"))}
+
+
 def sum_by_month(kpi, field):
     out = {}
     for r in kpi:
@@ -184,7 +233,8 @@ def branch_towns():
 
 class Overview(APIView):
     """Dashboard cards, 12-month trend, branch share and most availed services for the current month, or for a past
-    month picked with ?month=YYYY-MM. While the month is running the cards are month-to-date and compare with the
+    month picked with ?month=YYYY-MM. ?category=product:<category> or service:<category> narrows every figure to that
+    category; for a product category the services table becomes the best-selling products. While the month is running the cards are month-to-date and compare with the
     same days of the last month; a past month is complete and compares with the whole month before it.
     Stock counts are today's for the current month, and for a past month as they stood at its end (rebuilt from the
     stock ledger)."""
@@ -196,6 +246,7 @@ class Overview(APIView):
         if not win:
             return empty()
         _, bsql, bparams = branch_filter(request)
+        cat = category_filter(request)
         picked = picked_month(request, win)
         if picked:
             cur, latest = picked, add_months(picked, 1) - timedelta(days=1)
@@ -207,10 +258,11 @@ class Overview(APIView):
         prev_end = prev.replace(day=min(latest.day, days_in(prev)) if partial else days_in(prev))
         towns = branch_towns()
 
-        now = period_totals(cur, latest, bsql, bparams)
-        before = period_totals(prev, prev_end, bsql, bparams)
+        now = period_totals(cur, latest, bsql, bparams, cat)
+        before = period_totals(prev, prev_end, bsql, bparams, cat)
 
-        kpi = kpi_rows(add_months(cur, -11), cur, bsql, bparams)
+        kpi = (category_kpi_rows(add_months(cur, -11), cur, bsql, bparams, cat) if cat
+               else kpi_rows(add_months(cur, -11), cur, bsql, bparams))
         total_by_month = sum_by_month(kpi, "total_gross")
         trend = []
         for m in month_range(cur, 12):
@@ -223,13 +275,22 @@ class Overview(APIView):
             "transactions": r["sale_txns"] + r["service_txns"],
         } for r in kpi if r["month"] == cur]
 
-        clients = rows(
-            "SELECT count(DISTINCT customer_id) AS n FROM ("
-            " SELECT customer_id FROM sale WHERE sale_date BETWEEN %s AND %s" + bsql +
-            " UNION SELECT customer_id FROM service_transaction WHERE txn_date BETWEEN %s AND %s" + bsql +
-            ") t WHERE customer_id IS NOT NULL",
-            (cur, latest, *bparams, cur, latest, *bparams),
-        )[0]["n"]
+        if cat:  # owners who bought or availed something in the category
+            view, date_col, _, _ = LINES[cat[0]]
+            clients = rows(
+                f"SELECT count(DISTINCT customer_id) AS n FROM {view} WHERE {date_col} BETWEEN %s AND %s"
+                + bsql + " AND category = %s", (cur, latest, *bparams, cat[1]))[0]["n"]
+        else:
+            clients = rows(
+                "SELECT count(DISTINCT customer_id) AS n FROM ("
+                " SELECT customer_id FROM sale WHERE sale_date BETWEEN %s AND %s" + bsql +
+                " UNION SELECT customer_id FROM service_transaction WHERE txn_date BETWEEN %s AND %s" + bsql +
+                ") t WHERE customer_id IS NOT NULL",
+                (cur, latest, *bparams, cur, latest, *bparams),
+            )[0]["n"]
+        # Stock is about products: a product category counts its own items; a service category has none.
+        ssql, sparams = ((" AND i.product_id IN (SELECT product_id FROM product WHERE category = %s)", (cat[1],))
+                         if cat and cat[0] == "product" else ("", ()))
 
         if picked and latest < win.latest:
             # A past month: stock as it stood at the month's end, rebuilt from the stock ledger (every opening count,
@@ -239,26 +300,32 @@ class Overview(APIView):
                 "count(DISTINCT i.product_id) FILTER (WHERE b.q <= 0) AS out_of_stock, count(DISTINCT i.product_id) AS tracked "
                 "FROM inventory i JOIN (SELECT product_id, branch_id, sum(quantity_change) AS q FROM inventory_transaction "
                 "WHERE txn_date <= %s GROUP BY 1, 2) b USING (product_id, branch_id) WHERE TRUE"
-                + bsql.replace("branch_id", "i.branch_id"),
-                (latest, *bparams),
+                + bsql.replace("branch_id", "i.branch_id") + ssql,
+                (latest, *bparams, *sparams),
             )[0]
         else:
             stock = rows(
                 "SELECT count(DISTINCT product_id) FILTER (WHERE quantity_on_hand <= COALESCE(reorder_point, 0)) AS low, "
                 "count(DISTINCT product_id) FILTER (WHERE quantity_on_hand <= 0) AS out_of_stock, "
                 "count(DISTINCT product_id) AS tracked "
-                "FROM inventory WHERE TRUE" + bsql,
-                bparams,
+                "FROM inventory i WHERE TRUE" + bsql + ssql,
+                (*bparams, *sparams),
             )[0]
+        if cat and cat[0] == "service":
+            stock = {"low": None, "out_of_stock": None, "tracked": None}
 
+        # Most availed services, or the best-selling products when a product category is picked.
+        top_kind = cat[0] if cat else "service"
+        view, date_col, id_col, name_col = LINES[top_kind]
+        csql, cparams = cat_sql(cat, top_kind)
         svc = {}
         for (start, end), key in (((cur, latest), "current"), ((prev, prev_end), "previous")):
             for r in rows(
-                "SELECT service_name, branch_id, count(DISTINCT service_txn_id) AS txns FROM v_service_lines "
-                "WHERE txn_date BETWEEN %s AND %s" + bsql + " GROUP BY service_name, branch_id",
-                (start, end, *bparams),
+                f"SELECT {name_col} AS name, branch_id, count(DISTINCT {id_col}) AS txns FROM {view} "
+                f"WHERE {date_col} BETWEEN %s AND %s" + bsql + csql + " GROUP BY 1, 2",
+                (start, end, *bparams, *cparams),
             ):
-                svc.setdefault((r["service_name"], r["branch_id"]), {"current": 0, "previous": 0})[key] = r["txns"]
+                svc.setdefault((r["name"], r["branch_id"]), {"current": 0, "previous": 0})[key] = r["txns"]
         top_services = [
             {"service": name, "branch": towns.get(bid, bid), "count": v["current"], "previous": v["previous"],
              "changePct": num(fc.growth_rate(v["current"], v["previous"]), 1)}
@@ -283,6 +350,8 @@ class Overview(APIView):
             "trend": trend,
             "branchShare": share,
             "topServices": top_services,
+            "topKind": top_kind,
+            "categories": categories(),
         })
 
 
@@ -298,6 +367,7 @@ class Live(APIView):
         if not win:
             return empty()
         branch, bsql, bparams = branch_filter(request)
+        cat = category_filter(request)
         towns = branch_towns()
         picked = picked_month(request, win)
         until = add_months(picked, 1) - timedelta(days=1) if picked else win.latest
@@ -312,29 +382,34 @@ class Live(APIView):
             town: {"sales": 0.0, "services": 0.0, "total": 0.0, "saleTxns": 0, "serviceTxns": 0}
             for bid, town in towns.items() if not branch or bid == branch.branch_id
         }
-        for view, date_col, id_col, money, count in (
-            ("v_sale_lines", "sale_date", "sale_id", "sales", "saleTxns"),
-            ("v_service_lines", "txn_date", "service_txn_id", "services", "serviceTxns"),
-        ):
+        for kind, money, count in (("product", "sales", "saleTxns"), ("service", "services", "serviceTxns")):
+            view, date_col, id_col, _ = LINES[kind]
+            csql, cparams = cat_sql(cat, kind)
             for r in rows(
                 f"SELECT branch_id, sum(line_total) AS gross, count(DISTINCT {id_col}) AS txns FROM {view} "
-                f"WHERE {date_col} = %s" + bsql + " GROUP BY branch_id",
-                (day, *bparams),
+                f"WHERE {date_col} = %s" + bsql + csql + " GROUP BY branch_id",
+                (day, *bparams, *cparams),
             ):
                 t = totals[towns[r["branch_id"]]]
                 t[money], t[count] = float(r["gross"]), r["txns"]
                 t["total"] += float(r["gross"])
         overall = {k: sum(v[k] for v in totals.values()) for k in ("sales", "services", "total", "saleTxns", "serviceTxns")}
+        # With a category, only the sales and visits that include it (their whole amount is shown).
+        psql, pparams = cat_sql(cat, "product")
+        vsql, vparams = cat_sql(cat, "service")
+        if cat:
+            psql = " AND s.sale_id IN (SELECT sale_id FROM v_sale_lines WHERE TRUE" + psql + ")"
+            vsql = " AND x.service_txn_id IN (SELECT service_txn_id FROM v_service_lines WHERE TRUE" + vsql + ")"
         recent = rows(
             "SELECT kind, id, d, t, branch_id, customer, amount FROM ("
             " SELECT 'Sale' AS kind, s.sale_id AS id, s.sale_date AS d, s.sale_time AS t, s.branch_id, "
             "  COALESCE(c.customer_name, 'Walk-in') AS customer, s.total_amount AS amount "
-            "  FROM sale s LEFT JOIN customer c ON c.customer_id = s.customer_id "
+            "  FROM sale s LEFT JOIN customer c ON c.customer_id = s.customer_id WHERE TRUE" + psql +
             " UNION ALL SELECT 'Visit', x.service_txn_id, x.txn_date, x.txn_time, x.branch_id, "
             "  COALESCE(c.customer_name, 'Walk-in'), x.total_amount "
-            "  FROM service_transaction x LEFT JOIN customer c ON c.customer_id = x.customer_id"
+            "  FROM service_transaction x LEFT JOIN customer c ON c.customer_id = x.customer_id WHERE TRUE" + vsql +
             ") u WHERE d <= %s" + bsql + " ORDER BY d DESC, t DESC NULLS LAST, id DESC LIMIT 10",
-            (until, *bparams),
+            (*pparams, *vparams, until, *bparams),
         )
         return Response({
             "asOf": as_of(win),
@@ -663,8 +738,8 @@ def _past_years(by_month, months, predicted, target):
 
 def _illnesses(last, target, bsql, bparams):
     """Cases per diagnosis per month from the consultation records, each forecast with the Moving Average and
-    adjusted by its season (some illnesses come in waves at the same time every year). Post-operative check-ups
-    are not illnesses and are left out; a diagnosis needs 12 cases on record to be forecast."""
+    adjusted by its season (some illnesses come in waves at the same time every year). Post-operative check-ups and
+    healthy routine visits are not illnesses and are left out; a diagnosis needs 12 cases on record to be forecast."""
     found = rows("SELECT min(record_date) AS d FROM medical_record WHERE coalesce(trim(diagnosis), '') <> ''" + bsql,
                  bparams)[0]["d"]
     if found is None:
@@ -675,6 +750,7 @@ def _illnesses(last, target, bsql, bparams):
         "SELECT lower(trim(diagnosis)) AS k, min(trim(diagnosis)) AS name, "
         "date_trunc('month', record_date)::date AS month, count(*) AS n FROM medical_record "
         "WHERE coalesce(trim(diagnosis), '') <> '' AND diagnosis NOT ILIKE 'post-operative%%' "
+        "AND diagnosis NOT ILIKE 'healthy%%' "
         "AND record_date < %s" + bsql + " GROUP BY 1, 3",
         (add_months(last, 1), *bparams),
     ):
@@ -695,6 +771,39 @@ def _illnesses(last, target, bsql, bparams):
             "expected": season["ifLikePastYears"] if season["ifLikePastYears"] is not None else num(predicted),
         })
     return sorted(out, key=lambda i: (-i["expected"], i["name"]))
+
+
+def _categories(kind, last, target, bsql, bparams):
+    """Demand per category per month, the units sold for a product category and the visits for a service category,
+    forecast with the Moving Average and checked against every year on record for the months it peaks (like
+    _illnesses). It tells the clinic which kinds of stock and services to prepare, not just which items."""
+    view, _, id_col, _ = LINES[kind]
+    measure = "sum(quantity)" if kind == "product" else f"count(DISTINCT {id_col})"
+    counts = {}
+    for r in rows(
+        f"SELECT category, month, {measure} AS n FROM {view} "
+        "WHERE month <= %s AND coalesce(category, '') <> ''" + bsql + " GROUP BY 1, 2",
+        (last, *bparams),
+    ):
+        counts.setdefault(r["category"], {})[r["month"]] = float(r["n"] or 0)
+    if not counts:
+        return []
+    months = _months_between(min(m for c in counts.values() for m in c), last)
+    recent = months[-HISTORY_MONTHS:]
+    out = []
+    for name, by_month in counts.items():
+        series = _series(by_month, recent)
+        if not any(series[-fc.WINDOW:]):
+            continue  # nothing in the last six months: no longer sold or offered
+        predicted = fc.moving_average(series) or 0.0
+        season = _past_years(by_month, months, predicted, target)
+        out.append({
+            "name": name,
+            "history": [{"month": month_key(m), "value": num(v)} for m, v in zip(recent[-12:], series[-12:])],
+            "forecast": num(predicted), "accuracy": fc.accuracy(series), "season": season,
+            "expected": season["ifLikePastYears"] if season["ifLikePastYears"] is not None else num(predicted),
+        })
+    return sorted(out, key=lambda c: (-c["expected"], c["name"]))
 
 
 def _order_advice(months, bsql, bparams):
@@ -935,6 +1044,9 @@ class Forecast(APIView):
             "products": products,
             "services": services,
             "illnesses": _illnesses(month, next_month, bsql, bparams),
+            # Demand behind the sales, by category: service visits and product units, with their busy months.
+            "categories": {"services": _categories("service", month, next_month, bsql, bparams),
+                           "products": _categories("product", month, next_month, bsql, bparams)},
             "accuracy": {
                 "products": {"mae": mean_of(products, "mae"), "mape": mean_of(products, "mape"), "count": len(products)},
                 "services": {"mae": mean_of(services, "mae"), "mape": mean_of(services, "mape"), "count": len(services)},
