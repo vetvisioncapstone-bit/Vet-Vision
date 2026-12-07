@@ -17,6 +17,9 @@ PATIENT = {
 }
 
 
+DUE = "2026-10-08"  # two weeks after the visit below
+
+
 def consult(**over):
     return {"date": "2026-09-24", "notes": "Checked", **over}
 
@@ -64,14 +67,15 @@ def service(svc, price, qty=1):
 def test_follow_up_lifecycle(staff_ibaan, catalog):
     c = client_for(staff_ibaan)
     pid = c.post("/api/patients/", PATIENT).data["id"]
-    r = c.post(f"/api/patients/{pid}/consultations/", consult(followUp=True, followUpNote="Vaccination"))
+    r = c.post(f"/api/patients/{pid}/consultations/", consult(followUp=True, followUpNote="Vaccination", followUpDate=DUE))
     assert r.data["status"] == "Follow-up needed" and r.data["followUpNote"] == "Vaccination"
+    assert r.data["followUpDate"] == DUE and r.data["consultations"][0]["followUpDate"] == DUE
     # A different service does not resolve it...
     r = c.post(f"/api/patients/{pid}/consultations/", consult(availedItems=[service(catalog["Grooming"], 100)]))
     assert r.data["status"] == "Follow-up needed"
     # ...the due service does.
     r = c.post(f"/api/patients/{pid}/consultations/", consult(availedItems=[service(catalog["Vaccination"], 300)]))
-    assert r.data["status"] == "Active" and r.data["followUpNote"] == ""
+    assert r.data["status"] == "Active" and r.data["followUpNote"] == "" and r.data["followUpDate"] == ""
     assert len(r.data["consultations"]) == 3 and r.data["consultations"][2]["totalPrice"] == 300
 
 
@@ -111,6 +115,17 @@ def test_products_handed_out_are_sold_to_the_owner_and_leave_the_shelf(staff_iba
     assert ibaan_stock.quantity_on_hand == 7  # 10 - 3, deducted by the database trigger
     item = r.data["consultations"][0]["availedItems"][0]
     assert item["name"] == "Dog Food 5kg" and item["saleId"] == sale.sale_id
+
+
+def test_counter_purchases_show_in_the_pet_history_once(staff_ibaan, stocked):
+    c = client_for(staff_ibaan)
+    pid = c.post("/api/patients/", PATIENT).data["id"]
+    inv = stocked[0].inventory_id
+    visit(c, pid, [{"type": "Product", "inventoryId": inv, "price": 250, "quantity": 1}])  # listed with the visit
+    owner = Pet.objects.get(pk=pid).customer_id
+    counter = c.post("/api/sales/", {"items": [{"inventoryId": inv, "quantity": 2, "price": 250}], "customerId": owner})
+    rows = c.get(f"/api/patients/{pid}/").data["purchases"]
+    assert [(r["id"], r["total"], r["items"][0]["quantity"]) for r in rows] == [(counter.data["id"], 500.0, 2)]
 
 
 def test_nothing_is_saved_when_an_item_is_wrong(staff_ibaan, stocked, catalog):
@@ -162,10 +177,33 @@ def test_service_catalog_lists_branch_prices(staff_ibaan, catalog):
     assert vacc["id"] == "SRV-0001" and vacc["prices"] == {"Ibaan": 300.0}
 
 
-def test_follow_up_requires_note(staff_ibaan):
+def test_follow_up_needs_a_service_and_a_later_date(staff_ibaan):
     c = client_for(staff_ibaan)
     pid = c.post("/api/patients/", PATIENT).data["id"]
-    assert c.post(f"/api/patients/{pid}/consultations/", consult(followUp=True)).status_code == 400
+    url = f"/api/patients/{pid}/consultations/"
+    assert "followUpNote" in c.post(url, consult(followUp=True, followUpDate=DUE)).data
+    assert "followUpDate" in c.post(url, consult(followUp=True, followUpNote="Vaccination")).data
+    assert "followUpDate" in c.post(url, consult(followUp=True, followUpNote="Vaccination", followUpDate="2026-09-24")).data
+
+
+def test_follow_up_list_and_marking_one_done(staff_ibaan, staff_sanjose):
+    c = client_for(staff_ibaan)
+    late = c.post("/api/patients/", PATIENT).data["id"]
+    soon = c.post("/api/patients/", {**PATIENT, "ownerEmail": "b@example.com", "petName": "Two"}).data["id"]
+    c.post(f"/api/patients/{late}/consultations/", consult(followUp=True, followUpNote="Vaccination", followUpDate="2026-11-02"))
+    c.post(f"/api/patients/{soon}/consultations/", consult(followUp=True, followUpNote="Grooming", followUpDate=DUE))
+    rows = c.get("/api/follow-ups/").data
+    assert [(r["id"], r["date"], r["service"]) for r in rows] == [(soon, DUE, "Grooming"), (late, "2026-11-02", "Vaccination")]
+    assert client_for(staff_sanjose).get("/api/follow-ups/").data == []  # other branch
+    assert client_for(staff_sanjose).delete(f"/api/patients/{soon}/follow-up/").status_code == 404
+    assert c.delete(f"/api/patients/{soon}/follow-up/").status_code == 204
+    assert [r["id"] for r in c.get("/api/follow-ups/").data] == [late]
+    assert c.get(f"/api/patients/{soon}/").data["status"] == "Active"
+
+
+def test_birth_date_and_marking_are_optional(staff_ibaan):
+    r = client_for(staff_ibaan).post("/api/patients/", {**PATIENT, "petDob": None, "petMarking": ""})
+    assert r.status_code == 201 and r.data["petDob"] == "" and r.data["petAge"] == "" and r.data["petMarking"] == ""
 
 
 def test_staff_cannot_hard_delete_admin_can(staff_ibaan, admin):
@@ -188,7 +226,7 @@ def test_status_filter_for_the_notification_bell(staff_ibaan):
     c = client_for(staff_ibaan)
     a = c.post("/api/patients/", PATIENT).data["id"]
     c.post("/api/patients/", {**PATIENT, "ownerEmail": "b@example.com", "petName": "Two"})
-    c.post(f"/api/patients/{a}/consultations/", consult(followUp=True, followUpNote="Vaccination"))
+    c.post(f"/api/patients/{a}/consultations/", consult(followUp=True, followUpNote="Vaccination", followUpDate=DUE))
     rows = c.get("/api/patients/?status=Follow-up needed").data
     assert [r["id"] for r in rows] == [a]
 

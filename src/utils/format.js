@@ -8,10 +8,18 @@ export function formatDate(isoString) {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-// Today in the browser's local time as 'YYYY-MM-DD' (what <input type="date"> expects).
+// A local date as 'YYYY-MM-DD' (what <input type="date"> expects).
+export const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+// Today in the browser's local time as 'YYYY-MM-DD'.
 export function todayIso() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return isoDate(new Date())
+}
+
+// '2026-09-24' plus `days` days, as 'YYYY-MM-DD'.
+export function addDays(iso, days) {
+  const [y, m, d] = iso.split('-').map(Number)
+  return isoDate(new Date(y, m - 1, d + days))
 }
 
 // Whole years from a 'YYYY-MM-DD' birth date to today (0 for pets under a year); '' when there is no date.

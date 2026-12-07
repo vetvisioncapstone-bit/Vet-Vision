@@ -37,6 +37,7 @@ const ACTIONS = {
   'staff.deactivate': { label: 'Deactivated a staff account' },
   'pet.register': { label: 'Registered a pet' },
   'patient.delete': { label: 'Deleted a patient' },
+  'followup.done': { label: 'Marked a follow-up done' },
   'consultation.delete': { label: 'Deleted a consultation' },
   'visit.create': { label: 'Recorded a visit' },
   'sale.create': { label: 'Recorded a sale' },

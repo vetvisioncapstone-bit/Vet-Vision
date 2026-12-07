@@ -29,7 +29,7 @@ export function usePatients({ branch, status, q, page, pageSize, year, visitYear
   const { data, loading, error, reload } = useResource(key, { enabled: !!session })
 
   const paged = !!page && data && !Array.isArray(data)
-  const refresh = () => invalidate('/patients/')
+  const refresh = () => Promise.all([invalidate('/patients/'), invalidate('/follow-ups/')])
 
   return {
     items: paged ? data.results : Array.isArray(data) ? data : [],
@@ -64,4 +64,19 @@ export function usePatient(id) {
   const { session } = useSession()
   const { data, loading, error } = useResource(id ? `/patients/${id}/` : null, { enabled: !!session && !!id })
   return { patient: id ? data || null : null, loading, error }
+}
+
+// Close a patient's follow-up by hand (a visit that bills the due service closes it on its own).
+export async function markFollowUpDone(petId) {
+  await api.del(`/patients/${petId}/follow-up/`)
+  await Promise.all([invalidate('/follow-ups/'), invalidate('/patients/')])
+}
+
+// Every open follow-up, soonest first: [{ id (pet), petName, petSpecie, ownerName, ownerMobile, branch, service,
+// date ('' when set before dates were asked for) }]. Staff only see their own branch.
+export function useFollowUps(branch) {
+  const { session } = useSession()
+  const qs = branch && branch !== 'All Branches' ? `?branch=${encodeURIComponent(branch)}` : ''
+  const { data, loading, error } = useResource(`/follow-ups/${qs}`, { enabled: !!session })
+  return { items: data || [], loading: loading && !data, error }
 }

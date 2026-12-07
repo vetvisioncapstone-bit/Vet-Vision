@@ -56,7 +56,7 @@ def test_owner_registers_own_pet_and_sees_only_own(api, branches):
 def test_reminders_cover_follow_ups_and_yearly_boosters(api, branches):
     c = _owner(api, branches)
     pet = Pet.objects.create(pet_id="PET-I00001", customer=Customer.objects.get(email="maria.santos@gmail.com"),
-                             pet_name="Bantay", species="Dog")
+                             pet_name="Bantay", species="Dog", status="Follow-up needed", follow_up_date=date(2026, 8, 15))
     MedicalRecord.objects.create(record_id="MR-1", pet=pet, branch=branches[0], record_date=date(2026, 8, 1),
                                  follow_up=True, follow_up_note="Recheck the wound")
     vacc = Service.objects.create(service_id="SRV-1", service_name="ARV VACC", category="VACCINES")
@@ -69,7 +69,7 @@ def test_reminders_cover_follow_ups_and_yearly_boosters(api, branches):
     ServiceDetail.objects.create(service_detail_id="SD-2", service_txn=t, service=card, quantity=1, unit_price=0,
                                  line_total=0)
     kinds = {r["kind"]: r for r in c.get("/api/me/reminders/").data}
-    assert kinds["follow_up"]["text"] == "Recheck the wound"
+    assert kinds["follow_up"]["text"] == "Recheck the wound" and kinds["follow_up"]["dueDate"] == "2026-08-15"
     assert kinds["vaccination"]["overdue"] is True and kinds["vaccination"]["petName"] == "Bantay"
 
 

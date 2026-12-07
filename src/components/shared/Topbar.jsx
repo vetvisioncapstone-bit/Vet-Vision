@@ -5,7 +5,7 @@ import { useNotifications } from '../../hooks/useNotifications'
 import { getInitialsFromName } from '../../utils/initials'
 import { useToast } from './Toast'
 import { errorMessage } from '../../api/client'
-import { formatDate } from '../../utils/format'
+import { formatDate, todayIso } from '../../utils/format'
 
 import Dialog from './Dialog'
 function escapeText(str) {
@@ -156,7 +156,7 @@ export default function Topbar({ role, onToggleSidebar }) {
                 <div className={`notif-item${notif.seenKeys.has(notif.followUpSeenKey(p)) ? ' is-seen' : ''}`} key={p.id}>
                   <button type="button" className="notif-item-body" onClick={() => handleFollowUpClick(p.id)}>
                     <p className="notif-item-title">{escapeText(p.petName)} needs a follow-up{p.followUpNote ? `: ${escapeText(p.followUpNote)}` : ''}</p>
-                    <p className="notif-item-sub">{escapeText(p.ownerName)} {escapeText(p.ownerSurname)} · Last visit {formatDate(notif.getPatientLastVisitDate(p))}</p>
+                    <p className="notif-item-sub">{escapeText(p.ownerName)} · {p.date ? `${p.date < todayIso() ? 'Overdue since' : 'Due'} ${formatDate(p.date)}` : 'No date set'}</p>
                   </button>
                 </div>
               ))}

@@ -53,7 +53,7 @@ class SaleInput(serializers.Serializer):
     paymentMethod = serializers.CharField(required=False, max_length=15, default="Cash")
 
 
-def create_sale(request, branch, items, customer=None, on=None, payment_method="Cash"):
+def create_sale(request, branch, items, customer=None, on=None, payment_method="Cash", pet=None):
     """Record a product sale at `branch`: items are {inventoryId, quantity, price}. Used by the Sales page and by a
     consultation that hands out products. Call inside a transaction. `on` (a date) defaults to now.
     The AFTER INSERT trigger on sale_detail deducts the stock and logs the movement, so nothing here touches stock."""
@@ -108,6 +108,7 @@ def create_sale(request, branch, items, customer=None, on=None, payment_method="
             sale_detail_id=next_id(SaleDetail, "sale_detail_id", "SD-", 7),
             sale=sale,
             product=inv.product,
+            pet=pet,  # set for products handed out in a consultation
             quantity=qty,
             unit_price=unit_price,
             unit_capital=capital,

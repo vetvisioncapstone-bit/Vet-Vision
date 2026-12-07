@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { usePatient, usePatients } from '../../hooks/usePatients'
+import { markFollowUpDone, usePatient, usePatients } from '../../hooks/usePatients'
+import FollowUpFields, { FollowUpDue, NO_FOLLOW_UP, followUpPayload } from '../../components/shared/FollowUpFields'
+import PurchaseEntry, { historyOf } from '../../components/shared/PurchaseEntry'
 import PatientPrintSheet from './PatientPrintSheet'
 import { PrescriptionFields, newPrescription } from './Prescription'
 import { useDebounced } from '../../hooks/useDebounced'
@@ -91,13 +93,11 @@ export default function Patients() {
   const [prescription, setPrescription] = useState(null) // the Rx form's fields while it is open
   const [waivers, setWaivers] = useState([]) // [{ name, dataUrl }]
   const [consultRemarks, setConsultRemarks] = useState('')
-  const [consultFollowUp, setConsultFollowUp] = useState(false)
-  const [consultFollowUpNote, setConsultFollowUpNote] = useState('')
+  const [followUp, setFollowUp] = useState(NO_FOLLOW_UP)
 
   // ==================== STATE: consultation history modal ====================
   const [historyOpen, setHistoryOpen] = useState(false)
 
-  const followUpNoteFieldRef = useRef(null)
   const deepLinkHandledRef = useRef(false)
 
   // ==================== DERIVED ====================
@@ -176,7 +176,7 @@ export default function Patients() {
       petSpecie: patientForm.petSpecie,
       petBreed: patientForm.petBreed.trim(),
       petSex: patientForm.petSex,
-      petDob: patientForm.petDob,
+      petDob: patientForm.petDob || null,
       petAge: patientForm.petAge === '' ? null : Number(patientForm.petAge),
       petMarking: patientForm.petMarking.trim(),
       branch: patientForm.branch
@@ -255,8 +255,7 @@ export default function Patients() {
     setPrescription(null)
     setWaivers([])
     setConsultRemarks('')
-    setConsultFollowUp(false)
-    setConsultFollowUpNote('')
+    setFollowUp(NO_FOLLOW_UP)
   }
 
   function openPatientDetailModal(patient) {
@@ -275,12 +274,14 @@ export default function Patients() {
   }
 
 
-  function handleFollowUpToggle(checked) {
-    setConsultFollowUp(checked)
-    if (checked) {
-      setTimeout(() => followUpNoteFieldRef.current && followUpNoteFieldRef.current.focus(), 0)
-    } else {
-      setConsultFollowUpNote('')
+  async function handleFollowUpDone() {
+    const patient = currentPatient
+    if (!patient || !(await ask({ title: 'Mark this follow-up as done?', message: <p><strong>{patient.petName}</strong> will be taken off the follow-up list. A visit that bills the due service does this on its own.</p>, confirmLabel: 'Mark done' }))) return
+    try {
+      await markFollowUpDone(patient.id)
+      showToast(`${patient.petName}'s follow-up was marked done.`)
+    } catch (err) {
+      showToast(errorMessage(err))
     }
   }
 
@@ -296,9 +297,6 @@ export default function Patients() {
     const patient = currentPatient
     if (!patient) return
 
-    const followUp = consultFollowUp
-    const followUpNote = followUp ? consultFollowUpNote.trim() : ''
-
     const consultationInput = {
       date: consultDate,
       weight: withKg(consultWeight),
@@ -307,8 +305,7 @@ export default function Patients() {
       remarks: consultRemarks.trim(),
       labResults: labResults.map(({ name, dataUrl }) => ({ name, image: dataUrl })),
       waivers: waivers.map(({ name, dataUrl }) => ({ name, image: dataUrl })),
-      followUp,
-      followUpNote,
+      ...followUpPayload(followUp),
       prescription: prescription && { ...prescription, nextAppointment: prescription.nextAppointment || null }
     }
 
@@ -618,8 +615,8 @@ export default function Patients() {
                   </div>
                   <div className="form-row">
                     <div className="form-group">
-                      <label className="form-label" htmlFor="petDob">Date of birth <span className="required">*</span></label>
-                      <input type="date" id="petDob" className="form-input" required value={patientForm.petDob} onChange={(e) => { updatePatientField('petDob', e.target.value); updatePatientField('petAge', ageFromDob(e.target.value)) }} />
+                      <label className="form-label" htmlFor="petDob">Date of birth <span className="optional">(optional)</span></label>
+                      <input type="date" id="petDob" className="form-input" max={todayIso()} value={patientForm.petDob} onChange={(e) => { updatePatientField('petDob', e.target.value); updatePatientField('petAge', ageFromDob(e.target.value)) }} />
                     </div>
                     <div className="form-group">
                       <label className="form-label" htmlFor="petAge">Age in years <span className="optional">(from the birth date)</span></label>
@@ -628,8 +625,8 @@ export default function Patients() {
                   </div>
                   <div className="form-row">
                     <div className="form-group">
-                      <label className="form-label" htmlFor="petMarking">Color &amp; Marking <span className="required">*</span></label>
-                      <input type="text" id="petMarking" className="form-input" required value={patientForm.petMarking} onChange={(e) => updatePatientField('petMarking', e.target.value)} />
+                      <label className="form-label" htmlFor="petMarking">Color &amp; Marking <span className="optional">(optional)</span></label>
+                      <input type="text" id="petMarking" className="form-input" value={patientForm.petMarking} onChange={(e) => updatePatientField('petMarking', e.target.value)} />
                     </div>
                     <div className="form-group">
                       <label className="form-label" htmlFor="patientBranch">Branch <span className="required">*</span></label>
@@ -695,8 +692,12 @@ export default function Patients() {
                 <div className="detail-info-group">
                   <p className="detail-info-label">Status</p>
                   <span className={`status-pill ${getStatusClass(currentPatient.status)}`}>{currentPatient.status}</span>
-                  {currentPatient.status === 'Follow-up needed' && currentPatient.followUpNote && (
-                    <p className="detail-info-sub follow-up-note">Follow-up for: {currentPatient.followUpNote}</p>
+                  {currentPatient.status === 'Follow-up needed' && (
+                    <>
+                      {currentPatient.followUpNote && <p className="detail-info-sub follow-up-note">Follow-up for: {currentPatient.followUpNote}</p>}
+                      <p className="detail-info-sub"><FollowUpDue date={currentPatient.followUpDate} /></p>
+                      <button type="button" className="link-btn follow-up-done" onClick={handleFollowUpDone}>Mark follow-up done</button>
+                    </>
                   )}
                   <p className="detail-info-sub">{getVisitCount(currentPatient)} visit(s)</p>
                   <p className="detail-info-sub">Last visit: {formatDate(getLastVisitDate(currentPatient))}</p>
@@ -751,26 +752,9 @@ export default function Patients() {
                   items={waivers} onChange={setWaivers} onTooMany={showToast} />
                 <div className="form-group">
                   <label className="form-label" htmlFor="consultRemarks">Remarks</label>
-                  <input type="text" id="consultRemarks" className="form-input" placeholder="e.g. Follow-up on 9/15" value={consultRemarks} onChange={(e) => setConsultRemarks(e.target.value)} />
+                  <input type="text" id="consultRemarks" className="form-input" placeholder="e.g. Owner will bring the vaccination card" value={consultRemarks} onChange={(e) => setConsultRemarks(e.target.value)} />
                 </div>
-                <div className="follow-up-block">
-                  <label className="follow-up-check">
-                    <input type="checkbox" checked={consultFollowUp} onChange={(e) => handleFollowUpToggle(e.target.checked)} />
-                    <span>This patient needs a follow-up visit</span>
-                  </label>
-                  {consultFollowUp && (
-                    <div className="form-group">
-                      <label className="form-label" htmlFor="consultFollowUpNote">What needs a follow-up? <span className="required">*</span></label>
-                      <div className="form-select-wrapper">
-                        <select id="consultFollowUpNote" className="form-input" ref={followUpNoteFieldRef} required value={consultFollowUpNote} onChange={(e) => setConsultFollowUpNote(e.target.value)}>
-                          <option value="" disabled hidden>Select service</option>
-                          {(serviceCatalog || []).map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
-                        </select>
-                        <svg className="form-select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <FollowUpFields idPrefix="consultFollowUp" visitDate={consultDate} services={serviceCatalog} value={followUp} onChange={setFollowUp} />
                 <div className="consultation-form-actions">
                   <button type="button" className="patient-cancel-btn" onClick={handleCancelConsult}>Cancel</button>
                   <button type="submit" className="patient-save-btn" disabled={saving}>Save consultation</button>
@@ -802,12 +786,11 @@ export default function Patients() {
             </div>
             <div className="modal-body">
               <div className="consultation-history">
-                {(currentPatient.consultations || []).length === 0 ? (
+                {historyOf(currentPatient).length === 0 ? (
                   <p className="empty-state">No consultations logged yet.</p>
                 ) : (
-                  [...(currentPatient.consultations || [])]
-                    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.id).localeCompare(String(a.id)))
-                    .map(c => (
+                  historyOf(currentPatient)
+                    .map(c => c.kind === 'purchase' ? <PurchaseEntry key={c.id} purchase={c} /> : (
                       <div className="consultation-item" key={c.id}>
                         <div className="consultation-item-head">
                           <span>
@@ -840,7 +823,7 @@ export default function Patients() {
                         )}
                         <AttachmentLinks files={c.labResults} what="Laboratory result" />
                         <AttachmentLinks files={c.waivers} what="Signed waiver" />
-                        {c.followUp && <span className="follow-up-pill">Follow-up needed{c.followUpNote ? `: ${c.followUpNote}` : ''}</span>}
+                        {c.followUp && <span className="follow-up-pill">Follow-up needed{c.followUpNote ? `: ${c.followUpNote}` : ''}{c.followUpDate ? ` on ${formatDate(c.followUpDate)}` : ''}</span>}
                       </div>
                     ))
                 )}

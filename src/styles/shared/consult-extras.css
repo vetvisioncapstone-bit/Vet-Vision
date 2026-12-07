@@ -93,3 +93,15 @@
 .file-upload-count { font-size: 12.5px; color: #646c68; }
 .form-group > .file-upload-preview { margin-top: 8px; }
 .file-upload-row:focus-within .file-upload-btn { outline: 2px solid #17693a; outline-offset: 2px; }
+
+/* A counter purchase in a pet's history, between its consultations. */
+.purchase-tag {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eaf1fb;
+    color: #1d5fae;
+    font-size: 11.5px;
+    font-weight: 700;
+}

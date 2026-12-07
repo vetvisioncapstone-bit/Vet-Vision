@@ -163,6 +163,22 @@
     overflow-wrap: break-word;
 }
 
+.consultation-field + .consultation-field {
+    margin-top: 6px;
+}
+
+.consultation-field-label {
+    font-weight: 600;
+    color: #45514a;
+}
+
+.consultation-total {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #163a26;
+    margin-top: 4px;
+}
+
 .consultation-remarks {
     font-size: 12.5px;
     color: #646c68;

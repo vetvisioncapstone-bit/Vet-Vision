@@ -19,10 +19,10 @@ from accounts.views import revoke_sessions
 from core.ids import branch_letter, next_id
 from core.pagination import paginate, wants_page
 from core.validators import data_url
-from core.permissions import IsAdmin, IsClinicStaff, IsCustomer, branch_by_town, require, scope_branch
+from core.permissions import IsAdmin, IsClinicStaff, IsCustomer, abilities, branch_by_town, require, scope_branch
 
 from inventory.models import Inventory, Product, Service, ServiceBranchPrice, ServiceProductUsage
-from sales.models import Sale, ServiceDetail, ServiceTransaction
+from sales.models import Sale, SaleDetail, ServiceDetail, ServiceTransaction
 from sales.views import create_sale, undo_sale
 
 from .models import Branch, Customer, MedicalRecord, Pet, Staff
@@ -59,6 +59,7 @@ def consultation_row(r, light=False):
         "waivers": [] if light else (r.waivers or []),
         "followUp": r.follow_up,
         "followUpNote": r.follow_up_note or "",
+        "followUpDate": r.follow_up_date.isoformat() if r.follow_up_date else "",
         "diagnosis": r.diagnosis or "",
         "prescription": r.prescription,
     }
@@ -68,6 +69,21 @@ def _last_visit(pet):
     """ISO date of the most recent visit (consultation or service transaction), or '' when there is none."""
     dates = [d for d in (getattr(pet, "last_record", None), getattr(pet, "last_service", None)) if d]
     return max(dates).isoformat() if dates else ""
+
+
+def _purchases(pet):
+    """Products bought at the counter for this pet (or by its owner, when the sale names no pet), for its history.
+    Products handed out in a consultation are left out: that consultation already lists them."""
+    in_visits = {i.get("saleId") for r in pet.records.all() for i in (r.availed_items or []) if isinstance(i, dict)}
+    lines = (SaleDetail.objects.select_related("sale", "product")
+             .filter(Q(pet=pet) | Q(pet__isnull=True, sale__customer_id=pet.customer_id))
+             .exclude(sale_id__in=in_visits - {None}).order_by("sale__sale_date", "sale_id", "sale_detail_id"))
+    out = {}
+    for d in lines:
+        s = out.setdefault(d.sale_id, {"id": d.sale_id, "date": d.sale.sale_date.isoformat(), "items": [], "total": 0.0})
+        s["items"].append({"name": d.product.product_name, "quantity": d.quantity, "price": float(d.unit_price or 0)})
+        s["total"] += float(d.line_total or 0)
+    return list(out.values())
 
 
 def patient_row(pet, light=False):
@@ -92,9 +108,11 @@ def patient_row(pet, light=False):
         "branch": c.branch.town,
         "status": pet.status,
         "followUpNote": pet.follow_up_note or "",
+        "followUpDate": pet.follow_up_date.isoformat() if pet.follow_up_date else "",
         "createdAt": created.isoformat() if created else "",
         "lastVisit": _last_visit(pet),
         "consultations": [consultation_row(r, light) for r in pet.records.all()],
+        "purchases": [] if light else _purchases(pet),  # only the single-patient view needs them
     }
 
 
@@ -195,9 +213,9 @@ class PatientInput(serializers.Serializer):
     petSpecie = serializers.CharField(max_length=15)
     petBreed = serializers.CharField(max_length=40)
     petSex = serializers.CharField(max_length=10)
-    petDob = serializers.DateField()
+    petDob = serializers.DateField(required=False, allow_null=True)  # many owners do not know it
     petAge = serializers.IntegerField(required=False, allow_null=True, min_value=0)
-    petMarking = serializers.CharField(max_length=40)
+    petMarking = serializers.CharField(max_length=40, required=False, allow_blank=True)
     branch = serializers.CharField(required=False)
 
 
@@ -215,8 +233,8 @@ def _apply_pet(pet, d):
     pet.species = d["petSpecie"]
     pet.breed = d["petBreed"].strip()
     pet.sex = d["petSex"]
-    pet.date_of_birth = d["petDob"]
-    pet.color_marking = d["petMarking"].strip()
+    pet.date_of_birth = d.get("petDob")
+    pet.color_marking = (d.get("petMarking") or "").strip() or None
 
 
 EMAIL_TAKEN = {"ownerEmail": "That owner email is already registered to another owner."}
@@ -340,7 +358,8 @@ class ConsultationInput(serializers.Serializer):
     labResults = Attachment(many=True, required=False, max_length=MAX_ATTACHMENTS)
     waivers = Attachment(many=True, required=False, max_length=MAX_ATTACHMENTS)
     followUp = serializers.BooleanField(required=False, default=False)
-    followUpNote = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    followUpNote = serializers.CharField(required=False, allow_blank=True, max_length=200)  # the service that is due
+    followUpDate = serializers.DateField(required=False, allow_null=True)
     prescription = PrescriptionInput(required=False, allow_null=True)
 
 
@@ -437,8 +456,13 @@ class ConsultationCreate(APIView):
             require(request.user, "sales", "Your position can bill services only, not products.")
         follow_up = d.get("followUp", False)
         note = (d.get("followUpNote") or "").strip() if follow_up else ""
+        due = d.get("followUpDate") if follow_up else None
         if follow_up and not note:
-            raise serializers.ValidationError({"followUpNote": "Say what the follow-up is for."})
+            raise serializers.ValidationError({"followUpNote": "Choose the service the follow-up is for."})
+        if follow_up and not due:
+            raise serializers.ValidationError({"followUpDate": "Choose the date of the follow-up visit."})
+        if due and due <= d["date"]:
+            raise serializers.ValidationError({"followUpDate": "The follow-up must be after this visit."})
 
         branch = pet.customer.branch
         rx = d.get("prescription")
@@ -448,7 +472,7 @@ class ConsultationCreate(APIView):
         txn, catalog = (None, {})
         if services:
             txn, catalog = _bill_services(request, pet, branch, services, d["date"], d.get("weight"))
-        sale = create_sale(request, branch, products, customer=pet.customer, on=d["date"]) if products else None
+        sale = create_sale(request, branch, products, customer=pet.customer, on=d["date"], pet=pet) if products else None
         names = {inv.inventory_id: inv.product.product_name for inv in
                  Inventory.objects.select_related("product").filter(pk__in=[i["inventoryId"] for i in products])}
 
@@ -483,6 +507,7 @@ class ConsultationCreate(APIView):
             waivers=_attachments(d.get("waivers")),
             follow_up=follow_up,
             follow_up_note=note or None,
+            follow_up_date=due,
             diagnosis=(rx or {}).get("diagnosis", "").strip() or None,
             prescription=rx and {
                 "rx": rx["rx"].strip(),
@@ -492,12 +517,53 @@ class ConsultationCreate(APIView):
             source_txn_id=txn.service_txn_id if txn else None,  # the owner's history then lists the visit once
         )
         if follow_up:
-            pet.status, pet.follow_up_note = FOLLOW_UP, note
+            pet.status, pet.follow_up_note, pet.follow_up_date = FOLLOW_UP, note, due
         elif pet.status == FOLLOW_UP and any(a["type"] == "Service" and a["name"] == pet.follow_up_note for a in availed):
             # Resolved only when the very service that was due got availed on this visit.
-            pet.status, pet.follow_up_note = "Active", None
-        pet.save(update_fields=["status", "follow_up_note"])
+            pet.status, pet.follow_up_note, pet.follow_up_date = "Active", None, None
+        pet.save(update_fields=["status", "follow_up_note", "follow_up_date"])
         return Response(patient_row(_pets(request).get(pk=pet.pk)), status=status.HTTP_201_CREATED)
+
+
+def follow_up_row(pet):
+    c = pet.customer
+    first, last = _split_name(c)
+    return {
+        "id": pet.pet_id, "petName": pet.pet_name, "petSpecie": pet.species or "",
+        "ownerName": f"{first} {last}".strip(), "ownerMobile": c.contact_no or "", "branch": c.branch.town,
+        "service": pet.follow_up_note or "", "date": pet.follow_up_date.isoformat() if pet.follow_up_date else "",
+    }
+
+
+class FollowUpList(APIView):
+    """Patients waiting for a follow-up visit, soonest first; follow-ups set before dates were asked for come last.
+    The Follow-ups page lays them out on its calendar and list."""
+
+    permission_classes = [IsClinicStaff]
+
+    def get(self, request):
+        qs = scope_branch(Pet.objects.select_related("customer__branch").filter(status=FOLLOW_UP), request.user,
+                          field="customer__branch_id", requested_town=request.query_params.get("branch"))
+        # ponytail: not paged; open follow-ups are a handful at a time. Page it if they ever reach the hundreds.
+        return Response([follow_up_row(p) for p in qs.order_by(F("follow_up_date").asc(nulls_last=True), "pet_name")])
+
+
+class FollowUpDone(APIView):
+    """Close a patient's follow-up by hand, for example when the owner came back without the due service being
+    billed, or will not come back. A visit that bills the due service closes it on its own."""
+
+    permission_classes = [IsClinicStaff]
+
+    def delete(self, request, pk):
+        if not {"consult", "patients.edit"} & abilities(request.user):
+            raise PermissionDenied("Your position cannot change follow-ups.")
+        pet = scope_branch(Pet.objects.filter(pk=pk, status=FOLLOW_UP), request.user, field="customer__branch_id").first()
+        if pet is None:
+            raise NotFound()
+        pet.status, pet.follow_up_note, pet.follow_up_date = "Active", None, None
+        pet.save(update_fields=["status", "follow_up_note", "follow_up_date"])
+        record(request, "followup.done", target=pet.pet_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 def remove_consultation(rec):
@@ -882,10 +948,13 @@ class MyReminders(APIView):
         for r in MedicalRecord.objects.filter(pet_id__in=pets).order_by("record_date", "record_id"):
             latest[r.pet_id] = r  # ends on each pet's most recent record
         for pet_id, r in latest.items():
-            if r.follow_up:
+            pet = pets[pet_id]
+            if r.follow_up and pet.status == FOLLOW_UP:  # still open: not yet availed or closed by the clinic
+                due = pet.follow_up_date or r.record_date
                 out.append({
-                    "id": f"follow_up-{pet_id}", "kind": "follow_up", "petId": pet_id, "petName": pets[pet_id].pet_name,
-                    "title": "Follow-up visit needed", "dueDate": r.record_date.isoformat(), "overdue": False,
+                    "id": f"follow_up-{pet_id}", "kind": "follow_up", "petId": pet_id, "petName": pet.pet_name,
+                    "title": "Follow-up visit needed", "dueDate": due.isoformat(),
+                    "overdue": bool(pet.follow_up_date) and due < today,
                     "text": r.follow_up_note or "The vet asked you to bring your pet back for a check.",
                 })
 
@@ -923,6 +992,7 @@ def _consultation_visit(r):
         "remarks": r.remarks or "",
         "followUp": r.follow_up,
         "followUpNote": r.follow_up_note or "",
+        "followUpDate": r.follow_up_date.isoformat() if r.follow_up_date else "",
     }
 
 

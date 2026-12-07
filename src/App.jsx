@@ -23,6 +23,7 @@ const EmployeeInventory = lazy(() => import('./pages/employee/Inventory'))
 const EmployeePatients = lazy(() => import('./pages/employee/Patients'))
 const EmployeeSales = lazy(() => import('./pages/employee/Sales'))
 const CustomerApp = lazy(() => import('./pages/customer/CustomerApp'))
+const FollowUps = lazy(() => import('./components/shared/FollowUps'))
 
 // Each page gets its own browser tab title, which is also the first thing a screen reader announces.
 function PageTitle() {
@@ -53,6 +54,7 @@ function App() {
           <Route path="events" element={<AdminEvents />} />
           <Route path="reports" element={<AdminReports />} />
           <Route path="patients" element={<AdminPatients />} />
+          <Route path="follow-ups" element={<FollowUps />} />
           <Route path="user-management" element={<AdminUserManagement />} />
           <Route path="system-settings" element={<AdminSystemSettings />} />
         </Route>
@@ -63,6 +65,7 @@ function App() {
           <Route path="feed" element={<EmployeeFeed />} />
           <Route path="inventory" element={<EmployeeInventory />} />
           <Route path="patients" element={<EmployeePatients />} />
+          <Route path="follow-ups" element={<FollowUps />} />
           <Route path="sales" element={<NeedsAbility ability="sales"><EmployeeSales /></NeedsAbility>} />
         </Route>
 

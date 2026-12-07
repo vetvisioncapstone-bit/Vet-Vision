@@ -74,7 +74,8 @@ class Pet(models.Model):
     weight_kg = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     # Added: follow-up tracking shown in the patients table / notification bell.
     status = models.CharField(max_length=20, default="Active", db_default="Active")
-    follow_up_note = models.CharField(max_length=200, null=True, blank=True)
+    follow_up_note = models.CharField(max_length=200, null=True, blank=True)  # the service that is due
+    follow_up_date = models.DateField(null=True, blank=True)  # when it is due (none on follow-ups set before dates)
     created_at = models.DateTimeField(null=True, blank=True, auto_now_add=True)
 
     class Meta:
@@ -108,6 +109,7 @@ class MedicalRecord(models.Model):
     waivers = models.JSONField(default=list, blank=True, db_default=[])
     follow_up = models.BooleanField(default=False, db_default=False)
     follow_up_note = models.CharField(max_length=200, null=True, blank=True)
+    follow_up_date = models.DateField(null=True, blank=True)
     # Set on records generated from a legacy service transaction (see seed_medical_records); it links the record
     # back to its source and stops that transaction from being listed twice in a pet's history.
     source_txn_id = models.CharField(max_length=16, null=True, blank=True, unique=True)
