@@ -48,6 +48,8 @@ forecast was tested on past months). Treat "Rough guide" and "Use your judgment"
 - likelyIllnesses are the diagnoses expected most next month: expectedCases already includes the illness's season
 (seasonVsAverageMonth: how that month usually compares with an average month over the past years). Suggest how the
 clinic can prepare (medicines, test kits, vet schedule) without giving medical advice for a patient.
+- Never write a FACTS field name (such as inStock, suggestedOrder, expectedCases or seasonVsAverageMonth); say \
+what it means in plain words ("3 in stock", "a suggested order of 17").
 - Actions are suggestions: the final decision stays with the clinic's management.
 - No veterinary medical advice. Plain English, short sentences."""
 
@@ -174,7 +176,7 @@ def plain_summary(f):
 # ------------------------------- Gemini -------------------------------
 
 _resting = {}  # ponytail: per-process memory; fine for one web worker, use the cache if more workers are added
-REST_SECONDS = 60
+REST_SECONDS = 600  # longer than the 5-minute retry of a fallback summary, so the next try skips that model
 DEADLINE_SECONDS = 30
 
 
@@ -187,7 +189,7 @@ def _models():
 
 def _post(body):
     """Ask each free-tier model in turn until one answers; a busy, out-of-quota, retired or unreachable model is
-    rested for a minute. Other errors (bad key, bad request) fail the same on every model, so they stop at once."""
+    rested for ten minutes. Other errors (bad key, bad request) fail the same on every model, so they stop at once."""
     models, start = _models(), time.monotonic()
     for i, model in enumerate(models):
         req = Request(GEMINI_URL.format(model=quote(model, safe="")), data=json.dumps(body).encode(), method="POST",
@@ -197,10 +199,11 @@ def _post(body):
                 return json.load(r)
         except (HTTPError, URLError, ConnectionError, TimeoutError) as e:
             code = getattr(e, "code", None)
-            if code not in (None, 404, 429, 500, 503) or i == len(models) - 1 \
-                    or time.monotonic() - start > DEADLINE_SECONDS:
+            if code not in (None, 404, 429, 500, 503):
                 raise
             _resting[model] = time.monotonic() + REST_SECONDS
+            if i == len(models) - 1 or time.monotonic() - start > DEADLINE_SECONDS:
+                raise
             log.info("event=gemini_fallback from=%s status=%s", model, code or "unreachable")
 
 

@@ -474,7 +474,13 @@ class SalesAnalytics(APIView):
                         "saleTxns": r["sale_txns"], "serviceTxns": r["service_txns"],
                     }
             entry["total"] = num(by_month_total.get(m, 0))
-            entry["growthRate"] = num(fc.growth_rate(by_month_total.get(m, 0), by_month_total.get(add_months(m, -1), 0)), 1)
+            prev = add_months(m, -1)
+            if partial:  # and against the same days of the month before, not all of it
+                prev_total = period_totals(prev, prev.replace(day=min(win.latest.day, days_in(prev))), bsql, bparams)["total"]
+            else:
+                prev_total = by_month_total.get(prev, 0)
+            entry["prevMonth"] = num(prev_total) if prev_total else None
+            entry["growthRate"] = num(fc.growth_rate(by_month_total.get(m, 0), prev_total), 1)
             monthly.append(entry)
 
         # Year to date per branch, against the same dates a year earlier, plus size-neutral measures so a new or

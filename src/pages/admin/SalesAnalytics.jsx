@@ -223,7 +223,7 @@ export default function SalesAnalytics() {
                       <td className="num">{fmtMoney(m.total)}</td>
                       <td className={`num ${trendClass(m.growthRate)}`}>
                         {m.growthRate === null ? '—' : fmtChange(m.growthRate, 1)}
-                        {before && <small className="cell-sub">{fmtMoney(before.total)} in {fmtMonth(before.month)}</small>}
+                        {before && <small className="cell-sub">{m.partial ? `${fmtMoney(m.prevMonth || 0)} in the same days of ${fmtMonth(before.month)}` : `${fmtMoney(before.total)} in ${fmtMonth(before.month)}`}</small>}
                       </td>
                       <td className={`num ${m.lastYear ? trendClass(m.yoyGrowth) : ''}`}>
                         {m.lastYear ? fmtChange(m.yoyGrowth, m.lastYear) : '—'}

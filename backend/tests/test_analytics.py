@@ -146,6 +146,9 @@ def test_running_month_is_month_to_date_against_the_same_days_last_month(admin, 
     assert r["trend"][-1]["month"] == "2026-09" and r["trend"][-1]["partial"] is True
     assert r["trend"][-2]["partial"] is False and r["trend"][-2]["total"] == 81 * PRICE
     assert r["branchShare"][0]["total"] == 5 * PRICE
+    sep = get(admin, "sales/?year=2026").data["monthly"][-1]  # the Sales Analytics growth table follows the same rule
+    assert sep["partial"] is True and sep["prevMonth"] == 80 * PRICE
+    assert sep["growthRate"] == round((5 * PRICE - 80 * PRICE) / (80 * PRICE) * 100, 1)
 
 
 def test_a_finished_month_is_compared_with_the_whole_previous_month(admin, history):
