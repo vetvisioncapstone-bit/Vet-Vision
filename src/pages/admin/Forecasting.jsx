@@ -77,7 +77,7 @@ const ILLNESSES = {
   title: 'Illness outlook', rank: 'Most likely active', unit: 'cases', row: 'Illness', pick: 'an illness',
   intro: 'From the diagnosis recorded at each consultation. Expected cases are'
 }
-function IllnessOutlook({ items, month, text = ILLNESSES }) {
+function IllnessOutlook({ items, month, where = '', text = ILLNESSES }) {
   const [picked, setPicked] = useState(null)
   if (!items?.length) return null
   const top = items.slice(0, 8)
@@ -88,7 +88,7 @@ function IllnessOutlook({ items, month, text = ILLNESSES }) {
   const tag = season(sel.season.index)
   return (
     <>
-      <h2 className="section-title">{text.title} · {fmtMonth(month, true)}</h2>
+      <h2 className="section-title">{text.title} · {fmtMonth(month, true)}{where}</h2>
       <p className="as-of">{text.intro} the Moving Average of the last 6 months, adjusted by how {MONTH_NAMES[target]} usually compares with other months over the past years. Click {text.pick} to see its trend.</p>
       <div className="forecast-grid">
         <div className="chart-card">
@@ -205,6 +205,7 @@ export default function Forecasting() {
   const [search, setSearch] = useState('')
   const [pickedId, setPickedId] = useState(null)
   const { data, loading, error, reload } = useAnalytics('forecast', { branch })
+  const where = branch === 'All Branches' ? '' : ` · ${branch}` // every heading names the branch picked
 
   const list = data?.[kind] || []
   const isProduct = kind === 'products'
@@ -252,14 +253,14 @@ export default function Forecasting() {
       {data?.method && (
         <p className="as-of">
           {data.method.name} of the previous {data.method.windowMonths} complete months
-          ({fmtMonth(windowFrom, true)} to {fmtMonth(data.method.basedOn.to, true)}), projecting {fmtMonth(forecastMonth, true)}.
+          ({fmtMonth(windowFrom, true)} to {fmtMonth(data.method.basedOn.to, true)}), projecting {fmtMonth(forecastMonth, true)} for {branch === 'All Branches' ? 'both branches together' : `${branch} only`}.
           Last record {data.asOf.latestDate}.
         </p>
       )}
 
       {stale > 0 && <p className="load-warn" role="status">The latest record is {stale} days old, so the forecast is built on history that may be out of date.</p>}
 
-      <h2 className="section-title">Overall outlook · {fmtMonth(forecastMonth, true)}</h2>
+      <h2 className="section-title">Overall outlook · {fmtMonth(forecastMonth, true)}{where}</h2>
       <div className="stats-grid">
         {data && Object.values(data.overall).map((o) => (
           <div className="stat-card" key={o.label}>
@@ -278,7 +279,7 @@ export default function Forecasting() {
 
       {data && <InsightsCard key={branch} page="forecast" branch={branch} />}
 
-      <h2 className="section-title">By item</h2>
+      <h2 className="section-title">By item{where}</h2>
       <div className="forecast-picker">
         <div className="select-wrapper">
           <select value={kind} onChange={(e) => { setKind(e.target.value); setPickedId(null); setSearch('') }} aria-label="Item type">
@@ -381,13 +382,13 @@ export default function Forecasting() {
         !loading && <p className="empty-state">No {kind} sales history to forecast from yet.</p>
       )}
 
-      {data && <IllnessOutlook items={data.illnesses} month={forecastMonth} />}
+      {data && <IllnessOutlook items={data.illnesses} month={forecastMonth} where={where} />}
       {data?.categories && <>
-        <IllnessOutlook items={data.categories.services} month={forecastMonth} text={{
+        <IllnessOutlook items={data.categories.services} month={forecastMonth} where={where} text={{
           title: 'Service demand by category', rank: 'Busiest service categories', unit: 'visits', row: 'Category',
           pick: 'a category', intro: 'Visits per service category (vaccines, grooming, laboratory tests and so on). Expected visits are'
         }} />
-        <IllnessOutlook items={data.categories.products} month={forecastMonth} text={{
+        <IllnessOutlook items={data.categories.products} month={forecastMonth} where={where} text={{
           title: 'Product needs by category', rank: 'Most needed product categories', unit: 'units', row: 'Category',
           pick: 'a category', intro: 'Units sold per product category, for ordering stock ahead. Expected units are'
         }} />

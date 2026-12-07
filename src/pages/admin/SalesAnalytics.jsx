@@ -79,6 +79,8 @@ export default function SalesAnalytics() {
   const topProduct = data?.topProducts?.[0]
   const topService = data?.topServices?.[0]
   const worst = stock?.stockOuts?.worst?.[0]
+  // The stock figures are always the latest months: they say so when an older year is picked above.
+  const pastYear = Boolean(data && data.years?.length && data.year !== data.years[0])
   const highlights = data && !data.empty ? [
     {
       tone: 'info',
@@ -99,7 +101,7 @@ export default function SalesAnalytics() {
       tone: 'up',
       text: <>Best sellers, {kpiPeriod}: {topProduct && <><b>{topProduct.item}</b> ({fmtNum(topProduct.count)} sold)</>}{topProduct && topService && ' and '}{topService && <><b>{topService.item}</b> ({fmtNum(topService.count)} visits)</>}.</>
     },
-    worst && {
+    worst && !pastYear && {
       tone: 'warn',
       text: <>Most often out of stock: <b>{worst.name}</b> at {worst.branch}, {fmtNum(worst.times)} times in the last {stock.stockOuts.months} months.</>
     }
@@ -301,7 +303,7 @@ export default function SalesAnalytics() {
 
       <div className="section-head">
         <h2 className="section-title">Stock</h2>
-        {stock?.window && <p className="card-note">Fast and slow are judged on average units sold a month, {fmtMonth(stock.window.from, true)} to {fmtMonth(stock.window.to, true)}: the top and bottom third of each category.</p>}
+        {stock?.window && <p className="card-note">Fast and slow are judged on average units sold a month, {fmtMonth(stock.window.from, true)} to {fmtMonth(stock.window.to, true)}: the top and bottom third of each category.{pastYear && ` This section always shows the latest months, not ${data.year}.`}</p>}
       </div>
       {inv.error && <div className="load-error">Could not load the inventory analytics. <button type="button" className="link-btn" onClick={inv.reload}>Try again</button></div>}
       <div className="stats-grid">
