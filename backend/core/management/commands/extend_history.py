@@ -1,7 +1,7 @@
 """Extend the transaction history by whole months, for demos when the real records stop (the imported clinic data
 ends 2026-07-31).
 
-    python manage.py extend_history --from 2026-08 --to 2026-09 [--dry-run]
+    python manage.py extend_history --from 2026-08 --to 2026-09 [--top-up] [--dry-run]
 
 Each new day is filled with transactions resampled from the same weekday one year earlier (same customers, pets,
 products, services, staff and times of day), at the 2026 pace of about 19 transactions per calendar day, following
@@ -10,7 +10,8 @@ sales go through the stock trigger like real ones; restocks arrive 3-8 days afte
 point, and a sale larger than the shelf is covered by an emergency 'adjustment' first (a stock-out), as seed_stock
 does. Medical records for the new visits come from seed_medical_records afterwards.
 
-Seeded and repeatable. Refuses a month that already has more than a handful of transactions. Back up first.
+Seeded and repeatable. Refuses a month that already has more than a handful of transactions, unless --top-up:
+then days that already have records are only filled up to the day's usual count. Back up first.
 """
 import random
 from collections import defaultdict
@@ -55,18 +56,23 @@ class Command(BaseCommand):
         parser.add_argument("--to", dest="end", required=True, help="Last month, YYYY-MM.")
         parser.add_argument("--seed", type=int, default=2026)
         parser.add_argument("--dry-run", action="store_true")
+        parser.add_argument("--top-up", action="store_true", help="Keep records already in the month; fill around them.")
 
-    def handle(self, *args, start, end, seed, dry_run, **_):
+    def handle(self, *args, start, end, seed, dry_run, top_up, **_):
         rng = random.Random(seed)
         first = month(start)
         nxt = month(end).replace(day=28) + timedelta(days=4)
         last = nxt - timedelta(days=nxt.day)
         days = [first + timedelta(n) for n in range((last - first).days + 1)]
-        busy = rows("SELECT count(*) AS n FROM (SELECT sale_id FROM sale WHERE sale_date BETWEEN %s AND %s UNION ALL "
-                    "SELECT service_txn_id FROM service_transaction WHERE txn_date BETWEEN %s AND %s) x",
-                    (first, last, first, last))[0]["n"]
-        if busy > 5:  # a few hand-entered test rows are fine; a filled month is not
-            raise CommandError(f"{busy} transactions already fall in {start}..{end}; refusing to add more.")
+        # Days that already have records (entered by hand) are only topped up to the day's usual count.
+        have = defaultdict(int)
+        for r in rows("SELECT d, count(*) AS n FROM (SELECT sale_date AS d FROM sale WHERE sale_date BETWEEN %s AND %s "
+                      "UNION ALL SELECT txn_date FROM service_transaction WHERE txn_date BETWEEN %s AND %s) x GROUP BY d",
+                      (first, last, first, last)):
+            have[r["d"]] = r["n"]
+        if sum(have.values()) > 5 and not top_up:  # a few hand-entered test rows are fine; a filled month is not
+            raise CommandError(f"{sum(have.values())} transactions already fall in {start}..{end}; refusing to add "
+                               f"more (--top-up keeps them and fills each day up to its usual count).")
 
         # The pool: last year's transactions in the same window, by weekday.
         src_from, src_to = first.replace(year=first.year - 1), last.replace(year=last.year - 1)
@@ -79,8 +85,9 @@ class Command(BaseCommand):
             raise CommandError(f"No transactions between {src_from} and {src_to} to resample.")
 
         scale = PER_DAY * len(days) / sum(opening_weight(d) for d in days)
-        plan = {d: rng.sample(pool[d.weekday()], min(len(pool[d.weekday()]),
-                                                     round(scale * opening_weight(d) * rng.uniform(0.8, 1.2))))
+        plan = {d: rng.sample(pool[d.weekday()], max(0, min(len(pool[d.weekday()]),
+                                                            round(scale * opening_weight(d) * rng.uniform(0.8, 1.2)))
+                                                        - have[d]))
                 for d in days}
         picked = [t for ts in plan.values() for t in ts]
         sale_ids = [i for k, i in picked if k == "sale"]

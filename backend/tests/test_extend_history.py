@@ -28,3 +28,6 @@ def test_extend_history_resamples_last_year_with_todays_prices_and_dated_stock(b
     assert shelf.quantity_on_hand >= 0 and shelf.quantity_on_hand == 10 + sum(m.quantity_change for m in moves)
     with pytest.raises(CommandError):  # a month is never filled twice
         call_command("extend_history", "--from", "2026-08", "--to", "2026-08")
+    before = new.count()
+    call_command("extend_history", "--from", "2026-08", "--to", "2026-08", "--top-up")  # full days stay as they are
+    assert Sale.objects.filter(sale_date__year=2026).count() == before
