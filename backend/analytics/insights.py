@@ -7,6 +7,7 @@ system from the same figures, so the page never breaks.
 Only aggregated figures and product/service names are sent; never customers, pets or medical records. Each card is
 generated once per set of figures (branch, month and data) and then served from the cache.
 """
+import calendar
 import hashlib
 import json
 import logging
@@ -44,6 +45,9 @@ figures mean, and one suggested action.
 - The system computed the forecasts (Moving Average of the previous 6 months). Explain them; do not redo them.
 - Say how far each forecast can be trusted, using its reliability and MAPE (the usual miss in percent when the \
 forecast was tested on past months). Treat "Rough guide" and "Use your judgment" forecasts with caution.
+- likelyIllnesses are the diagnoses expected most next month: expectedCases already includes the illness's season
+(seasonVsAverageMonth: how that month usually compares with an average month over the past years). Suggest how the
+clinic can prepare (medicines, test kits, vet schedule) without giving medical advice for a patient.
 - Actions are suggestions: the final decision stays with the clinic's management.
 - No veterinary medical advice. Plain English, short sentences."""
 
@@ -106,6 +110,11 @@ def forecast_facts(branch):
         "totals": totals,
         "productsToOrder": [{"product": p["name"], "forecastUnits": whole(p["forecast"]), "inStock": whole(p["stock"]),
                              "suggestedOrder": p["toOrder"], **acc(p["accuracy"])} for p in orders],
+        "likelyIllnesses": [{"illness": i["name"], "expectedCases": whole(i["expected"]),
+                             "seasonVsAverageMonth": None if i["season"]["index"] is None
+                             else f"{round((i['season']['index'] - 1) * 100):+d}%",
+                             "usualPeakMonths": [calendar.month_name[m] for m in i["season"]["peakMonths"]],
+                             **acc(i["accuracy"])} for i in d.get("illnesses", [])[:3]],
         "busiestServices": [{"service": s["name"], "forecastVisits": whole(s["forecast"]), **acc(s["accuracy"])}
                             for s in services],
     }

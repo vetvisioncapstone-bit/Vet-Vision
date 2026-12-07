@@ -643,6 +643,60 @@ def _demand_rows(sql_source, id_col, months, bsql, bparams):
     return data
 
 
+def _months_between(first, last):
+    out = []
+    while first <= last:
+        out.append(first)
+        first = add_months(first, 1)
+    return out
+
+
+def _past_years(by_month, months, predicted, target):
+    """The seasonal check from every year on record: how `target`'s calendar month usually compares with an average
+    month, and the forecast scaled by that (see fc.seasonal_profile)."""
+    profile = fc.seasonal_profile({m: by_month.get(m, 0.0) for m in months})
+    index = profile[target.month]
+    return {"index": index, "years": profile["years"], "peakMonths": fc.peak_months(profile),
+            "profile": [profile[m] for m in range(1, 13)],
+            "ifLikePastYears": None if index is None or predicted is None else num(predicted * index)}
+
+
+def _illnesses(last, target, bsql, bparams):
+    """Cases per diagnosis per month from the consultation records, each forecast with the Moving Average and
+    adjusted by its season (some illnesses come in waves at the same time every year). Post-operative check-ups
+    are not illnesses and are left out; a diagnosis needs 12 cases on record to be forecast."""
+    found = rows("SELECT min(record_date) AS d FROM medical_record WHERE coalesce(trim(diagnosis), '') <> ''" + bsql,
+                 bparams)[0]["d"]
+    if found is None:
+        return []
+    months = _months_between(found.replace(day=1), last)
+    counts, names = {}, {}
+    for r in rows(
+        "SELECT lower(trim(diagnosis)) AS k, min(trim(diagnosis)) AS name, "
+        "date_trunc('month', record_date)::date AS month, count(*) AS n FROM medical_record "
+        "WHERE coalesce(trim(diagnosis), '') <> '' AND diagnosis NOT ILIKE 'post-operative%%' "
+        "AND record_date < %s" + bsql + " GROUP BY 1, 3",
+        (add_months(last, 1), *bparams),
+    ):
+        counts.setdefault(r["k"], {})[r["month"]] = float(r["n"])
+        names.setdefault(r["k"], r["name"])
+    recent = months[-HISTORY_MONTHS:]
+    out = []
+    for k, by_month in counts.items():
+        if sum(by_month.values()) < 12:
+            continue
+        series = _series(by_month, recent)
+        predicted = fc.moving_average(series) or 0.0
+        season = _past_years(by_month, months, predicted, target)
+        out.append({
+            "name": names[k],
+            "history": [{"month": month_key(m), "cases": num(v)} for m, v in zip(recent[-12:], series[-12:])],
+            "forecast": num(predicted), "accuracy": fc.accuracy(series), "season": season,
+            "expected": season["ifLikePastYears"] if season["ifLikePastYears"] is not None else num(predicted),
+        })
+    return sorted(out, key=lambda i: (-i["expected"], i["name"]))
+
+
 def _order_advice(months, bsql, bparams):
     """product_id -> {stock, safety, need}, worked out branch by branch and then added up: each branch orders for
     its own shelf, so one branch's surplus never hides the other's shortage.
@@ -859,6 +913,15 @@ class Forecast(APIView):
             "serviceDemand": summary("service_txns", "Service transactions"),
         }
 
+        # The seasonal check from every year on record, next to last year's (see _past_years).
+        kpi_all = kpi_rows(date(2000, 1, 1), month, bsql, bparams)
+        if kpi_all:
+            all_months = _months_between(kpi_all[0]["month"], month)
+            for key, field in (("revenue", "total_gross"), ("salesRevenue", "sales_gross"),
+                               ("serviceRevenue", "service_gross"), ("serviceDemand", "service_txns")):
+                overall[key]["pastYears"] = _past_years(sum_by_month(kpi_all, field), all_months,
+                                                        overall[key]["forecast"], next_month)
+
         def mean_of(items, key):
             vals = [i["accuracy"][key] for i in items if i["accuracy"][key] is not None]
             return num(sum(vals) / len(vals)) if vals else None
@@ -871,6 +934,7 @@ class Forecast(APIView):
             "overall": overall,
             "products": products,
             "services": services,
+            "illnesses": _illnesses(month, next_month, bsql, bparams),
             "accuracy": {
                 "products": {"mae": mean_of(products, "mae"), "mape": mean_of(products, "mape"), "count": len(products)},
                 "services": {"mae": mean_of(services, "mae"), "mape": mean_of(services, "mape"), "count": len(services)},

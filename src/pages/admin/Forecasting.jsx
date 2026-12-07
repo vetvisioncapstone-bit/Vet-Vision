@@ -56,6 +56,91 @@ function SeasonalNote({ s, month, show, item }) {
   )
 }
 
+// The seasonal check from every year on record: how this calendar month usually compares with an average month.
+function PastYears({ p, month }) {
+  if (!p || p.index === null || Math.abs(p.index - 1) < 0.05) return null
+  return <p className="stat-sub">Past {p.years} years: {fmtMonth(month)} is usually {pct((p.index - 1) * 100)} vs an average month</p>
+}
+
+const MONTH_INITIALS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+// A season tag from the multi-year index of the forecast month: at least 20% above an average month is its peak.
+const season = (i) => (i === null ? null : i >= 1.2 ? ['Peak season', 'rel-judge'] : i <= 0.8 ? ['Quiet season', 'rel-very'] : ['Usual level', 'rel-good'])
+// Heat-map shade for a seasonal index: white at the average month, darker red the busier, pale green the quieter.
+const shade = (i) => (i === null ? '#f3f4f3' : i >= 1 ? `rgba(196, 64, 50, ${Math.min(0.85, (i - 1) * 1.4)})` : `rgba(45, 122, 77, ${Math.min(0.5, (1 - i) * 1.2)})`)
+
+// Which illnesses the clinic should prepare for next month: cases per diagnosis from the consultation records,
+// forecast with the same Moving Average as everything else and adjusted by each illness's season over the years
+// (some come in waves at the same time every year, so stock and doctors can be ready before the wave).
+function IllnessOutlook({ items, month }) {
+  const [picked, setPicked] = useState(null)
+  if (!items?.length) return null
+  const top = items.slice(0, 8)
+  const max = Math.max(...top.map((i) => i.expected), 1)
+  const sel = items.find((i) => i.name === picked) || items[0]
+  const target = Number(month.split('-')[1]) - 1
+  const points = [...sel.history.map((h) => ({ label: fmtMonth(h.month), actual: h.cases })), { label: fmtMonth(month), forecast: sel.forecast }]
+  const tag = season(sel.season.index)
+  return (
+    <>
+      <h2 className="section-title">Illness outlook · {fmtMonth(month, true)}</h2>
+      <p className="as-of">From the diagnosis recorded at each consultation. Expected cases are the Moving Average of the last 6 months, adjusted by how {MONTH_NAMES[target]} usually compares with other months over the past years. Click an illness to see its trend.</p>
+      <div className="forecast-grid">
+        <div className="chart-card">
+          <h2>Most likely active</h2>
+          <ol className="illness-rank">
+            {top.map((i) => {
+              const t = season(i.season.index)
+              return (
+                <li key={i.name}>
+                  <button type="button" className={`illness-row${i === sel ? ' selected' : ''}`} aria-pressed={i === sel} onClick={() => setPicked(i.name)}>
+                    <span className="illness-name">{i.name}</span>
+                    <span className="illness-bar" aria-hidden="true"><span style={{ width: `${(i.expected / max) * 100}%` }} /></span>
+                    <span className="illness-count">{fmtNum(Math.round(i.expected))} cases</span>
+                    {t && <span className={`rel-tag ${t[1]}`}>{t[0]}</span>}
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+        <div className="chart-card">
+          <h2>{sel.name}</h2>
+          <LineChart points={points} format={fmtNum} />
+          <p className="accuracy-note">
+            Moving Average: about <strong>{fmtNum(Math.round(sel.forecast))} cases</strong> in {fmtMonth(month, true)}.
+            {tag && sel.season.index !== null && <> With its season, expect about <strong>{fmtNum(Math.round(sel.expected))}</strong> ({tag[0].toLowerCase()}: {MONTH_NAMES[target]} is usually {pct((sel.season.index - 1) * 100)} vs an average month over {sel.season.years} years).</>}
+            {sel.season.peakMonths.length > 0 && <> Usually peaks in {sel.season.peakMonths.map((m) => MONTH_NAMES[m - 1]).join(', ')}.</>}
+          </p>
+          <Accuracy a={sel.accuracy} unit="cases" block />
+        </div>
+      </div>
+      <div className="table-card" style={{ marginTop: 16 }}>
+        <h2>Season calendar</h2>
+        <p className="card-note">Each square is how busy that month usually is for the illness, from every year on record: darker red is busier than an average month, green is quieter. The outlined column is {MONTH_NAMES[target]}.</p>
+        <div className="table-scroll">
+          <table className="season-map">
+            <thead><tr><th scope="col">Illness</th>{MONTH_INITIALS.map((m, i) => <th key={i} scope="col" className={i === target ? 'target' : ''} title={MONTH_NAMES[i]}>{m}</th>)}</tr></thead>
+            <tbody>
+              {items.slice(0, 12).map((i) => (
+                <tr key={i.name}>
+                  <th scope="row">{i.name}</th>
+                  {i.season.profile.map((v, m) => (
+                    <td key={m} className={m === target ? 'target' : ''} style={{ background: shade(v) }}
+                      title={`${MONTH_NAMES[m]}: ${v === null ? 'not enough years' : `${pct((v - 1) * 100)} vs an average month`}`}>
+                      <span className="sr-only">{MONTH_NAMES[m]} {v === null ? 'no data' : pct((v - 1) * 100)}</span>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
+  )
+}
+
 // Days the shelf was empty hide demand: customers who wanted the item then could not buy it, so those months'
 // sales, and the average built on them, come out low. The forecast stays the Moving Average; this shows the gap.
 function StockOutNote({ s }) {
@@ -178,6 +263,7 @@ export default function Forecasting() {
             <p className="stat-sub">Predicted for {fmtMonth(forecastMonth)}</p>
             {o.inProgress && <PaceLine o={o} money={o.label.includes('PHP')} />}
             <SeasonalNote s={o.seasonal} month={forecastMonth} />
+            <PastYears p={o.pastYears} month={forecastMonth} />
             <Accuracy a={o.accuracy} money={o.label.includes('PHP')} unit="visits" />
           </div>
         ))}
@@ -289,6 +375,8 @@ export default function Forecasting() {
       ) : (
         !loading && <p className="empty-state">No {kind} sales history to forecast from yet.</p>
       )}
+
+      {data && <IllnessOutlook items={data.illnesses} month={forecastMonth} />}
 
       {data?.accuracy && (
         <div className="table-card" style={{ marginTop: 24 }}>

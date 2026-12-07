@@ -71,6 +71,25 @@ def seasonal_check(forecast, last_year, before, recent):
     }
 
 
+def seasonal_profile(by_month):
+    """How each calendar month usually compares with an average month, from every year in the history (a single
+    year can be a fluke; several years show the real season). `by_month`: {first day of month: value}, zero months
+    included. Returns {1..12: index or None, "years": number of years}: an index of 1.3 means that month is usually
+    30% above the average month, 0.8 means 20% below. A calendar month seen in fewer than 2 years gets None."""
+    values = list(by_month.values())
+    average = sum(values) / len(values) if values else 0
+    out = {"years": len({d.year for d in by_month})}
+    for m in range(1, 13):
+        same = [v for d, v in by_month.items() if d.month == m]
+        out[m] = _round(sum(same) / len(same) / average) if len(same) >= 2 and average else None
+    return out
+
+
+def peak_months(profile, at_least=1.2):
+    """Calendar months (1-12) that are usually at least 20% above the average month, busiest first."""
+    return sorted((m for m in range(1, 13) if (profile[m] or 0) >= at_least), key=lambda m: -profile[m])
+
+
 def lost_demand(sold_in_stock, days_in_stock, sold_out_of_stock, days_out):
     """Units customers probably wanted but could not buy while the shelf was empty: the item's daily rate on the
     days it was in stock, times the days it was out, less anything still sold on those days. None when the item was

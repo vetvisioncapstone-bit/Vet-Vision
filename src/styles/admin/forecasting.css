@@ -152,3 +152,21 @@
 .insights-list { margin: 12px 0 0; padding-left: 20px; display: grid; gap: 10px; font-size: 14px; line-height: 1.5; }
 .insight-action { display: block; color: #2d7a4d; font-size: 13px; margin-top: 2px; }
 .insights-rate { margin-top: 12px; font-size: 13px; color: #646c68; }
+
+/* ==================== ILLNESS OUTLOOK ==================== */
+.illness-rank { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.illness-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name tag" "bar count";
+  gap: 4px 10px; align-items: center; text-align: left; background: none; border: 1px solid transparent; border-radius: 8px;
+  padding: 8px 10px; cursor: pointer; font: inherit; color: inherit; }
+.illness-row:hover, .illness-row.selected { background: #f3f7f4; border-color: #d5e4da; }
+.illness-name { grid-area: name; font-size: 13.5px; font-weight: 600; }
+.illness-row .rel-tag { grid-area: tag; }
+.illness-bar { grid-area: bar; height: 8px; background: #eef1ef; border-radius: 4px; overflow: hidden; }
+.illness-bar > span { display: block; height: 100%; background: #2d7a4d; border-radius: 4px; }
+.illness-count { grid-area: count; font-size: 12.5px; color: #4a524e; white-space: nowrap; }
+.season-map { border-collapse: separate; border-spacing: 3px; }
+.season-map th[scope="row"] { font-size: 12.5px; font-weight: 500; text-align: left; padding-right: 10px; white-space: nowrap; }
+.season-map thead th { font-size: 12px; text-align: center; color: #5b6560; font-weight: 600; }
+.season-map td { width: 26px; min-width: 26px; height: 22px; border-radius: 4px; padding: 0; }
+.season-map .target { outline: 2px solid #1d2a23; outline-offset: -1px; }
+.season-map thead .target { outline: none; color: #1d2a23; text-decoration: underline; }

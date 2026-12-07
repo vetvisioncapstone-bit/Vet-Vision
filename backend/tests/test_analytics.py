@@ -352,3 +352,35 @@ def test_a_month_ending_on_closed_days_is_complete(monkeypatch):
     assert av.data_window().complete
     monkeypatch.setattr(av, "rows", lambda *a: [{"d": date(2026, 11, 27)}])  # Saturday the 28th is still open
     assert not av.data_window().complete
+
+
+def test_illnesses_are_forecast_with_their_season(admin, history, branches):
+    from clinic.models import Customer, MedicalRecord, Pet
+
+    owner = Customer.objects.create(customer_id="CUS-9", branch=branches[0], customer_name="O", is_active=True)
+    pet = Pet.objects.create(pet_id="PET-I09999", customer=owner, pet_name="Bantay", species="Dog")
+    n = 0
+    for year in (2024, 2025, 2026):
+        for month in range(1, 13):
+            if date(year, month, 1) > date(2026, 8, 1):
+                break
+            for _ in range(9 if month == 9 else 3):  # kennel cough: 3 cases a month, 9 every September
+                n += 1
+                MedicalRecord.objects.create(record_id=f"MR-{n:06d}", pet=pet, branch=branches[0],
+                                             record_date=date(year, month, 10), diagnosis="Kennel cough ")
+    MedicalRecord.objects.create(record_id="MR-999999", pet=pet, branch=branches[0], record_date=date(2026, 8, 3),
+                                 diagnosis="Post-operative care")  # a check-up, not an illness
+
+    r = get(admin, "forecast/").data
+    assert r["method"]["forecastMonth"] == "2026-09"
+    [cough] = r["illnesses"]
+    assert cough["name"] == "Kennel cough" and cough["forecast"] == 3  # the Moving Average of Mar-Aug
+    assert cough["season"]["index"] > 2 and cough["season"]["peakMonths"] == [9]  # September, from 2024 and 2025
+    assert cough["expected"] == pytest.approx(3 * cough["season"]["index"], abs=0.01)
+    assert get(admin, "forecast/?branch=San Jose").data["illnesses"] == []
+
+
+def test_seasonal_profile_needs_two_years_of_a_month():
+    by_month = {date(2025, m, 1): 10.0 for m in range(1, 13)} | {date(2026, 1, 1): 30.0}
+    p = fc.seasonal_profile(by_month)
+    assert p[1] == pytest.approx(20 / (150 / 13), abs=0.01) and p[2] is None and p["years"] == 2
