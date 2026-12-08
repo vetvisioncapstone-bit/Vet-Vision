@@ -159,11 +159,12 @@ if not DEBUG and not RECAPTCHA_SECRET_KEY:
 
 # AI insights on the analytics pages (analytics/insights.py): Google Gemini, free tier. Without a key the pages show
 # the system's own summary instead. Models can be changed without touching the code; the fallbacks are tried in order
-# when the first is busy or out of free quota (each has its own quota).
+# when the first is busy or out of free quota (each has its own quota). The lite models come first: they answer in
+# seconds, while the larger free models often took over 20 s and hit the time limit.
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 GEMINI_FALLBACK_MODEL = os.getenv(
-    "GEMINI_FALLBACK_MODEL", "gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-lite-latest"
+    "GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite,gemini-flash-lite-latest,gemini-3.6-flash,gemini-3.5-flash"
 ).strip()
 
 CORS_ALLOWED_ORIGINS = [

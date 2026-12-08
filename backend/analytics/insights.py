@@ -108,6 +108,7 @@ def forecast_facts(branch):
     return {
         "branch": branch or "Both branches",
         "forecastMonth": month_name(d["method"]["forecastMonth"]),
+        "lastYearMonth": month_name(f"{int(d['method']['forecastMonth'][:4]) - 1}{d['method']['forecastMonth'][4:]}"),
         "basedOnMonths": d["method"]["windowMonths"],
         "totals": totals,
         "productsToOrder": [{"product": p["name"], "forecastUnits": whole(p["forecast"]), "inStock": whole(p["stock"]),
@@ -145,6 +146,15 @@ def numbers_in(value):
 def unchecked(text, allowed):
     """Numbers in `text` that match none of the `allowed` figures (rounding to the peso or one decimal is fine)."""
     return [n for n in numbers_in(text) if not any(abs(n - a) <= max(0.5, abs(a) * 0.001) for a in allowed)]
+
+
+MONTH = re.compile(r"\b(?:" + "|".join(calendar.month_name[1:]) + r") \d{4}\b")
+
+
+def wrong_months(text, facts):
+    """Month-and-year names in `text` that the facts do not hold (a right number put on the wrong month)."""
+    known = set(MONTH.findall(json.dumps(facts, ensure_ascii=False)))
+    return [m for m in MONTH.findall(text) if m not in known]
 
 
 # ------------------------------- the summary written by the system -------------------------------
@@ -231,7 +241,7 @@ def generate(facts):
         log.warning("event=insights_ai_failed error=%s", type(e).__name__)
         return plain_summary(facts), "summary", "AI unavailable"
     allowed = numbers_in(facts)
-    kept = [i for i in items if not unchecked(" ".join(i.values()), allowed)]
+    kept = [i for i in items if not unchecked(" ".join(i.values()), allowed) and not wrong_months(" ".join(i.values()), facts)]
     log.info("event=insights_checked kept=%s of=%s", len(kept), len(items))
     if not kept:
         return plain_summary(facts), "summary", f"0 of {len(items)} AI insights passed the number check"

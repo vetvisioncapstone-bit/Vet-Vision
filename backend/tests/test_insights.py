@@ -23,6 +23,8 @@ def test_numbers_are_checked_against_the_figures():
     allowed = insights.numbers_in(FACTS)
     assert insights.unchecked(GOOD["text"], allowed) == []  # rounding to the peso is fine, months and years count
     assert insights.unchecked(MADE_UP["text"], allowed) == [55.0]
+    assert insights.wrong_months(GOOD["text"], FACTS) == []
+    assert insights.wrong_months("₱418,160 in January 2027.", FACTS) == ["January 2027"]  # right number, wrong month
 
 
 def test_only_insights_that_pass_the_check_are_shown(admin, settings, monkeypatch):
